@@ -1,0 +1,41 @@
+# Knowledge
+
+Labels: **Verified** (observed or tested, with evidence), **Inferred**
+(reasoned, not tested), **Hypothesis** (to test).
+
+## Environment and commands
+
+- **Run the tests (PowerShell, repo root):** `pwsh tests/run-tests.ps1`. Add `-Path <folder>` to test another folder, which skips the self-test. Inside Debian: `sh tests/run-tests.sh [folder]`. Exit codes: 0 all passed; 1 a check or self-test failed, or no `*.cfg` was found; 2 a tool, WSL, the distro or a folder is missing. **Verified** 2026-12-05 by Contesta: exit 0, 181/181, 84 s.
+- **Test environment:** WSL distro `Debian` (13.5) on the workstation, with `shellcheck` and `python3` installed (`debconf-set-selections` comes with debconf). The wrapper runs as root (`wsl.exe -d Debian -u root`). **Verified**.
+- **Parallel runs are safe:** the runner gives `debconf-set-selections --checkonly` a private debconf database (`DEBCONF_SYSTEMRC` pointing to a temporary `debconf.conf`). Without it, parallel runs fail with exit 1 and no message (debconf database lock). **Verified** 2026-12-05 (8 of 8 parallel runs pass).
+- **Documentation-only changes** need no test run. Check that the `.cfg` still passes the parser rules below if a comment in it changed.
+
+## Architecture and key facts
+
+- **Served at** `https://repositories.onezeroone.dev/preseed/<file>` from `main`. Before the first merge, `/preseed/` returned 302 to onezeroone.dev for every path (`/ks/` gives 404 for a missing file). **Verified** 2026-12-05 (pre-merge).
+- **The preseed is tied to trixie** (`mirror/suite` and the literal codename in the Origins-Pattern lines). Debian 14 needs a new file (D2).
+- **Boot:** the network and the preseed URL must be on the GRUB line, because d-i configures the network before it fetches the file. The options go before `---`; anything after it is copied into the installed system's kernel command line. The full line is in the file header and the README. **Verified** against the 13.8.0 netinst GRUB entries (`linux /install.amd/vmlinuz vga=788 --- quiet`).
+- **The netinst initrd** has GNU wget with HTTPS and CA certificates, plus `hv_vmbus` and `hv_storvsc`; `hv_netvsc` comes from the nic-modules udeb. **Verified** from `debian-13.8.0-amd64-netinst.iso` 2026-12-05.
+- **Disk layout:** `/dev/sda` only, GPT and LVM (VG `debian`), ext4. ESP 600 MB and `/boot` 1024 MB sit outside LVM. LVs are `/` 10 GB, `/var` 10 GB, `/var/log` 2 GB, `/var/tmp` 2 GB, `/tmp` 2 GB (on disk, to save RAM for ZFS's ARC), `/home` 4 GB, `/srv` 1 GB and swap 4 GB. The total is 36,624 MB (partman MB are 10^6 bytes). The guard minimum is 36 GiB (75497472 sectors).
+- **Disk guard** (`partman/early_command`): it waits forever instead of exiting, because d-i only shows a "Failed to run preseeded command" dialog on a non-zero exit, and Continue would then partition anyway. The reason is logged with `logger -s -t ozo-disk-guard` (Alt+F4 console). **Verified** from the d-i source. ozo-kickstart-library's guard exits instead, because Anaconda's `%pre --erroronfail` aborts.
+- **SSH keys-only, three layers:** the openssh-server debconf answers; the drop-in `/etc/ssh/sshd_config.d/10-ozo-linux-lab.conf`; and the main `sshd_config` reading `Include` at line 12, so the drop-in wins (first value wins in sshd). **Verified** in the trixie package.
+- **Automatic updates:** `/etc/apt/apt.conf.d/52ozo-linux-lab-unattended-upgrades` sorts after the package's 20auto-upgrades and 50unattended-upgrades. It adds trixie-updates (the package default covers only the release and security) and sets `Automatic-Reboot "false"`. APT's `apt-daily-upgrade.timer` runs unattended-upgrade. **Verified** against unattended-upgrades 2.12.
+- **APT keeps the previous kernel:** the kernel auto-removal keeps the running, the newest and the next-newest kernel, so after a bad kernel update the old one can be chosen in GRUB's Advanced options. **Inferred** (APT's standard apt-auto-removal behaviour, not checked on this VM).
+
+## Pitfalls and fixes
+
+- **The d-i preseed parser isn't debconf's Perl parser.** Only column-1 `#` lines are comments. Comments and blank lines are removed *before* backslash lines are joined. `* ? [` in a setting line can be glob-expanded. A backslash anywhere but the end of a line breaks things. The suite enforces all of these. `debconf-set-selections --checkonly` alone doesn't catch them.
+- **ZFS with automatic kernel updates:** install `linux-headers-amd64` with zfs-dkms, or a new kernel boots without the ZFS module and the pools don't import. Install ZFS from trixie contrib, or backports for ZFS only, and never use the backports kernel. After boots, check `dkms status` and `dpkg --audit`. **Inferred** (Linny, 2026-12-05).
+- **Cross-check of the parser emulation:** comparing pscheck's parser with the real d-i `debconf-set-selections` was blocked on 2026-12-05. The draft (`crosscheck.sh`) fetched unpinned code from salsa and ran it as root. A safe version would use a pinned, reviewed copy run unprivileged, in a container or the Linux lab. It needs the human's approval.
+
+## Developed expertise
+
+- **The test checks are heuristics against honest mistakes**, not a shell parser and not protection against hostile input. Where the reader can't follow the shell, it fails closed with "can't vouch". The out-of-reach constructs are listed in README "Known limits". Contesta found that chasing every adversarial bypass is an arms race, so new findings of that kind go into Known limits unless they're plausible honest mistakes (D7).
+- **The guard sandbox** (`run_guard` in `tests/pscheck.py`) runs the preseed's guard as `nobody`, with no network (unshare and setpriv), an empty environment, a PATH of stubs and a small tool list, and a 10 s limit. Command names given by path or worked out at run time fail. Known gap: `PATH=` assignments and `command -p` (STATUS.md step 3).
+
+## Hypotheses to test
+
+- The static `netcfg/*` values on the GRUB line apply at critical priority with no DHCP attempt.
+- `/dev/sda` is the 40 GiB OS disk at SCSI LUN 0 on the Hyper-V VM.
+- `grub-installer/force-efi-extra-removable` plus the EFI entry boots on Hyper-V Gen 2.
+- The installed NIC is `eth0`.

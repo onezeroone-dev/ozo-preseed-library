@@ -1,0 +1,47 @@
+# Decisions
+
+Append-only. Newest at the bottom.
+
+## D1: GPL-2.0, served from `main` under /preseed/ (2026-12-05)
+
+- **Decision:** The project is GPL-2.0, with the LICENSE text copied verbatim from ozo-kickstart-library. `main` is pulled to the web server and served at `https://repositories.onezeroone.dev/preseed/`. `index.html` (the human's file) redirects other requests to https://onezeroone.dev.
+- **Why:** Decided by the human, the same as ozo-kickstart-library.
+- **Revisit if:** The hosting changes.
+
+## D2: File name includes the release (2026-12-05)
+
+- **Decision:** `ozo-linux-lab-debian-13-vm.cfg`. The VM name stays version-free (`OZO Linux Lab Debian`).
+- **Alternatives:** A version-free file name.
+- **Why:** Linny's choice: the file is tied to trixie, and Debian 14 needs a new file. It matches `ozo-linux-lab-almalinux-10-vm.cfg`.
+
+## D3: The preseed installs the base system only (2026-12-05)
+
+- **Decision:** It installs the ssh-server task, sudo, hyperv-daemons, firewalld, chrony, apparmor, joe, screen, bzip2, curl, ca-certificates, bash-completion and unattended-upgrades. Lab tooling (ZFS, packaging tools, podman, bats and so on) comes later, by Ansible or OZO-Linux-Lab-Install-VMs.
+- **Why:** Linny's design: ZFS is deliberate work on the data disks, the tool list changes more often than the base install should, and the public file should stay generic.
+
+## D4: Automatic updates install everything, never reboot (2026-12-05)
+
+- **Decision:** unattended-upgrades installs all updates from trixie, trixie-security and trixie-updates, daily, with `Automatic-Reboot "false"`.
+- **Alternatives:** Security only; download only (the AlmaLinux lab kickstart's earlier choice because of ZFS).
+- **Why:** Decided by the human: a timed reboot would interrupt use of the lab VM, and it gets power-cycled often enough in normal use for kernels to take effect. The ZFS risk is handled by the headers note (KNOWLEDGE.md).
+- **Revisit if:** A kernel update breaks ZFS in practice.
+
+## D5: Copyright line with the human's legal name (2026-12-05)
+
+- **Decision:** `Copyright (C) 2026 Andy Lievertz` sits beside the licence statement in README. The licence wording stays "version 2 (GPL-2.0)", with no "only" and no SPDX headers.
+- **Alternatives:** "One Zero One" (the placeholder); the legal name plus the brand; "GPL-2.0-only" wording (Lawra's suggestion).
+- **Why:** Decided by the human: "One Zero One" isn't a legal entity. The global rule (Orchestrator `claude/CLAUDE.md`, "Copyright notices") now requires the line and sets the year range.
+- **Revisit if:** The project is published in a year after 2026: extend the range.
+
+## D6: Parity with ozo-kickstart-library (2026-12-05)
+
+- **Decision:** Keep the two libraries at parity: the same wrapper (apart from the distro name), the same structure of test rules and fail-closed behaviour, pins keyed by file name, a disk guard in each lab file, the same automatic-update policy, the copyright line, and the same README section order and wording where the content is equal.
+- **Why:** Requested by the human.
+- **Revisit if:** Never silently; differences must be deliberate (Debian versus EL).
+
+## D7: Test-suite scope: honest mistakes, fail closed (2026-12-05)
+
+- **Decision:** The checks guard against honest mistakes. Constructs they can't follow fail closed. Adversarial bypasses (`find -exec`, awk `system()`, chroot heredocs and background jobs after the chage, `SSHD_OPTS`, openssh-server from late_command, a "not found" hidden by `2>/dev/null`) are documented in README Known limits instead of being chased.
+- **Alternatives:** Keep hardening after each audit round.
+- **Why:** The consultant's judgement after Contesta's third round: it's an arms race a heuristic checker can't win. The human accepted the bounded final round.
+- **Revisit if:** The library takes files from contributors who aren't trusted.

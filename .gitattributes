@@ -1,0 +1,4 @@
+# The tests run in Linux (WSL), so keep LF line endings on Windows checkouts
+tests/** text eol=lf
+# Preseeds are served to the Debian installer; keep LF line endings everywhere
+*.cfg text eol=lf
