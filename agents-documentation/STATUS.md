@@ -22,7 +22,7 @@ None. The first real install needs the human to merge to `main`.
 ## Next steps
 
 1. **Check the server after the merge.** Before the merge, `https://repositories.onezeroone.dev/preseed/` and a missing file under it both returned 302 to https://onezeroone.dev/. Run `curl -sI https://repositories.onezeroone.dev/preseed/ozo-linux-lab-debian-13-vm.cfg`. Expect `200` with the file. A 302 means `/preseed/` isn't served yet: ask the human to check the web server's pull job.
-2. **First real install** on the VM `OZO Linux Lab Debian`, from `debian-13.8.0-amd64-netinst.iso`. Use the boot line in the README's Usage section (also in the file's header). Check and record in KNOWLEDGE.md:
+2. **First real install** on the VM `OZO Linux Lab Debian`, from `debian-13.8.0-amd64-netinst.iso`. The human installed it from the live URL on 2026-12-05, and the lab is ready: Linny checks the items below over SSH as root (`ssh ozo-lab-debian13`). Already **Verified** by the consultant on 2026-12-05: root logs in with a key and a password is refused. Use the boot line in the README's Usage section (also in the file's header). Check and record in KNOWLEDGE.md:
    - the static network works with the AD lab DC off;
    - the OS lands on `sda` and the two data disks are untouched;
    - partman leaves about 6 GB free in the VG rather than growing an LV;

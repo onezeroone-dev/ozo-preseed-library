@@ -45,3 +45,10 @@ Append-only. Newest at the bottom.
 - **Alternatives:** Keep hardening after each audit round.
 - **Why:** The consultant's judgement after Contesta's third round: it's an arms race a heuristic checker can't win. The human accepted the bounded final round.
 - **Revisit if:** The library takes files from contributors who aren't trusted.
+
+## D8: Don't bake Linny's SSH key into the lab preseed (2026-12-05)
+
+- **Decision:** `ozo-linux-lab-debian-13-vm.cfg` installs no SSH key for root. After each install, Linny's lab-VM key is added by hand (`~/Git/Orchestrator/claude/labs/ozo-linux-lab.md`, "Putting the key on a lab VM").
+- **Alternatives:** install `linny-lab-vms_ed25519.pub` for root from the preseed, so a rebuilt VM trusts Linny from first boot (the consultant's suggestion).
+- **Why:** Decided by the human. The OZO Linux Lab is meant to be useful to other people too, and giving Linny keys is a One Zero One arrangement just for the human, the consultant and Linny.
+- **Revisit if:** the lab files gain a way to add operator-supplied keys that others can use too.

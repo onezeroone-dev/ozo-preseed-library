@@ -2,6 +2,13 @@
 
 Newest first. Use 3–6 lines per session.
 
+## 2026-12-05 (OZO Linux Lab ready)
+
+Agents: the consultant.
+
+- Linny's lab-VM SSH key was put on both lab VMs, and the human declared the OZO Linux Lab ready. The consultant verified key login as root and that a password is refused. The first-install checks in STATUS.md are now unblocked, for Linny in another session.
+- The human decided not to bake Linny's key into the lab preseed (see DECISIONS.md).
+
 ## 2026-12-05
 
 - Agents: consultant, Linny, Commela, Lawra, Contesta, Pshelly
