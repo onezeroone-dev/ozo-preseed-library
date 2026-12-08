@@ -1553,6 +1553,25 @@ def check_firewall(preseed, failures):
                     failures.append(f"firewall: 'firewall-offline-cmd' in {question} runs in the installer; use 'in-target firewall-offline-cmd'")
 
 
+def check_zfs(preseed, failures):
+    """OpenZFS with DKMS: kernel headers, the contrib component and an ARC cap (lab improvements plan)."""
+    packages = preseed.get("pkgsel/include", "").split()
+    # Determine if the preseed doesn't install zfs-dkms
+    if "zfs-dkms" not in packages:
+        return
+    # Determine if the kernel headers are missing, so a new kernel would get no module
+    if "linux-headers-amd64" not in packages:
+        failures.append("zfs: pkgsel/include has zfs-dkms but not linux-headers-amd64, so DKMS can't build the module for a new kernel and it would boot without ZFS")
+    # Determine if the contrib component, where ZFS lives, isn't turned on
+    if preseed.get("apt-setup/contrib") != "true":
+        failures.append(f"zfs: pkgsel/include has zfs-dkms, which is in contrib, but apt-setup/contrib is {preseed.get('apt-setup/contrib')!r}, not 'true'")
+    written, _used = echo_writes(preseed.commands("preseed/late_command") or [])
+    lines = written.get("/target/etc/modprobe.d/zfs.conf", [])
+    # Determine if no echo write caps the ARC
+    if not any(re.match(r"^options\s+zfs\s+(.*\s)?zfs_arc_max=[1-9][0-9]*(\s|$)", line.strip()) for line in lines):
+        failures.append("zfs: late_command doesn't echo 'options zfs zfs_arc_max=<bytes>' into /target/etc/modprobe.d/zfs.conf, so the ARC would take half of the RAM")
+
+
 def check_syntax(preseed, failures):
     """Guard against differences between the installer's parser and debconf's."""
     # Determine if the file has carriage returns
@@ -1605,6 +1624,7 @@ def lint(preseed):
     check_ssh(preseed, failures)
     check_updates(preseed, failures)
     check_firewall(preseed, failures)
+    check_zfs(preseed, failures)
     return failures
 
 

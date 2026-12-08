@@ -14,8 +14,8 @@
 # python3 that fails to extract or fails silently (x03, x04); one broken
 # copy per check and per branch, including changes made consistently
 # everywhere (r01-r05), renamed copies of the lab file (r06-r08) and shell
-# the checks can't follow (sh01-sh10); copies that must still pass (p01-p11);
-# and the discovery cases (f01-f03).
+# the checks can't follow (sh01-sh10); ZFS from contrib (z01-z05); copies
+# that must still pass (p01-p12); and the discovery cases (f01-f03).
 #
 # Requirements: the same as run-tests.sh. Run from the repo root, inside the
 # WSL distro Debian or any Debian host:
@@ -752,6 +752,26 @@ sub "# Preseed for the OZO Linux Lab Debian VM" "# Preseed for a Debian VM"
 sub_all "preseed/ozo-linux-lab-debian-13-vm.cfg" "preseed/other.cfg"
 expect 0 "SUMMARY: all checks passed for 1 preseed(s)."
 
+# ZFS from contrib with DKMS (lab improvements plan): kernel headers, the contrib component and the ARC cap
+new_case z01-zfs-no-headers "$LAB"
+sub " linux-headers-amd64 zfs-dkms" " zfs-dkms"
+expect 1 "zfs: pkgsel/include has zfs-dkms but not linux-headers-amd64"
+new_case z02-zfs-no-contrib "$LAB"
+sub "d-i apt-setup/contrib boolean true" "d-i apt-setup/contrib boolean false"
+expect 1 "zfs: pkgsel/include has zfs-dkms, which is in contrib, but apt-setup/contrib is 'false'"
+new_case z03-zfs-no-arc-cap "$LAB"
+sub "        echo 'options zfs zfs_arc_max=536870912'; \\\n" ""
+expect 1 "zfs: late_command doesn't echo 'options zfs zfs_arc_max=<bytes>'"
+new_case z04-zfs-arc-zero "$LAB"
+sub "zfs_arc_max=536870912" "zfs_arc_max=0"
+expect 1 "zfs: late_command doesn't echo 'options zfs zfs_arc_max=<bytes>'"
+new_case z05-zfs-cap-in-other-file "$LAB"
+sub "} > /target/etc/modprobe.d/zfs.conf" "} > /target/etc/modprobe.d/other.conf"
+expect 1 "zfs: late_command doesn't echo 'options zfs zfs_arc_max=<bytes>'"
+new_case p12-no-zfs "$LAB"
+sub " linux-headers-amd64 zfs-dkms zfsutils-linux" ""
+sub "        echo 'options zfs zfs_arc_max=536870912'; \\\n" ""
+expect 0 "SUMMARY: all checks passed for 1 preseed(s)."
 # Discovery: upper-case extension, symbolic link and subfolder
 new_case f01-uppercase-extension "$LAB" x.CFG
 sub "; \\\n    in-target chage -d 0 root" ""

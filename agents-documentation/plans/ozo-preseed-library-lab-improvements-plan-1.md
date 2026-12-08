@@ -1,8 +1,36 @@
 # ozo-preseed-library: lab improvements, plan 1
 
-**Status: Draft** (Linny, 2026-12-06). Plan only: `ozo-linux-lab-debian-13-vm.cfg`
-is unchanged. Changing it means a merge to `main` (the file is served live),
-which the human approves.
+**Status: Implemented on `development`, live-tested in a nested guest, not
+merged** (Linny, 2026-12-08). Drafted 2026-12-06; approved by the human
+2026-12-08 (D9) and revised the same day from the hand restore (see
+"Revision 2026-12-08"). It reaches `main` only through merge-release without
+a release.
+
+## Revision 2026-12-08 (Linny)
+
+The human reinstalled the lab VM from the unchanged preseed, and Linny
+restored the tooling by hand (kernel 6.12.121+deb13-amd64), which re-checked
+every step below. Changes to the plan from that evidence:
+
+- **`acl` and `attr` added** to `pkgsel/include`: added to the lab VM on
+  2026-12-07 for ozo-rdiff-backup's ACL tests. Parity with the kickstart.
+- **MariaDB confirmed:** Debian's `50-server.cnf` line 27 sets
+  `bind-address = 127.0.0.1` on the reinstalled VM, so no extra file.
+- **Header: ZFS test-pool pitfall** (`zpool labelclear -f <file>` before
+  deleting a file vdev), as in the kickstart (parity).
+- **Unchanged findings:** `vgs` still shows `VFree 0` on the reinstalled VM
+  (see "Other things noticed"); the host name stays `debian`.
+- **Tests:** the suite gained the rules this plan suggested (z01-z05, p12);
+  the live test is a nested install, not a reinstall of the lab VM (the
+  human's instruction, 2026-12-08). Results are in "Results 2026-12-08".
+- **Open questions:** the optional Debian packaging tools (question 1) are
+  not added, and the host name (question 2) is unchanged; both still wait
+  for the human.
+- **Parity (D6):** the deliberate differences from the kickstart are that
+  Debian packages the bats helpers (no GitHub fetch), MariaDB needs no
+  configuration, ZFS is built by DKMS (so no `modules-load.d` entry and no
+  release RPM), the ARC cap is 512 MiB for the 4 GB VM, and there's no
+  libvirt or podman (no nested virtualization on this VM).
 
 ## Goal
 
