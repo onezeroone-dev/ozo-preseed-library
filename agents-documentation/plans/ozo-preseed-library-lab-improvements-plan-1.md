@@ -197,6 +197,35 @@ extra install time.
   pool, `ss -ltn | grep 3306` (127.0.0.1 only), and a one-line bats test that
   loads all three helpers.
 
+## Results 2026-12-08 (Linny)
+
+- **Suite:** `pwsh tests/run-tests.ps1` exit 0, self-test 187/187 (new
+  z01-z05, p12), about 95 s. It includes `debconf-set-selections --checkonly`
+  and ShellCheck of `late_command`.
+- **Live test, nested** (the human's instruction: don't reinstall the lab
+  VM): on `ozo-lab-alma10`, `virt-install --location
+  https://deb.debian.org/debian/dists/trixie/main/installer-amd64/` with
+  `--cpu host-passthrough,disable=tsc-deadline`, UEFI with Secure Boot off,
+  2 GiB, 2 vCPUs, a 40 GiB OS disk and two 10 GiB data disks on virtio-scsi,
+  and the README's boot options with the nested addresses. The preseed was
+  the committed `development` file served from the VM over HTTP, changed only
+  in `netcfg/get_ipaddress` (192.168.122.4) and `netcfg/get_gateway` and in a
+  test harness appended to `late_command` after the `chage` (a test key for
+  root and `chage -d -1 root`, so the guest could be checked over SSH). The
+  install, including the DKMS build, took about 11 minutes and rebooted on
+  its own.
+- **Checked in the installed guest, all as planned:** every package in
+  step 2 (ZFS 2.3.9, MariaDB 11.8.9, bats 1.11.1 with its helpers 0.3.0,
+  2.1.0, 0.4.0); `contrib` on all six `sources.list` lines; `dkms status`:
+  `zfs/2.3.9, 6.12.121+deb13-amd64, x86_64: installed`, and the same line
+  from `in-target dkms status` in `/var/log/installer/syslog` (so DKMS built
+  for the installed kernel, the step 5 question); `dpkg --audit` clean; ZFS
+  loaded at boot with `zfs_arc_max` 536870912; a file-backed pool created,
+  destroyed and label-cleared; MariaDB enabled, active, 127.0.0.1:3306 only;
+  a test loading all three bats helpers passes; `LocalRTC` no; `sshd -T`
+  key-only; firewalld ssh only; the data disks blank.
+- **Still seen:** `vgs` shows `VFree 0` (see "Other things noticed").
+
 ## Open questions for the human
 
 1. Add the optional Debian packaging tools now (step 2)?
