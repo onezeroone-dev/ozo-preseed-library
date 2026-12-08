@@ -28,6 +28,8 @@ Append-only. Newest at the bottom.
 
 ## D5: Copyright line with the human's legal name (2026-12-05)
 
+_The rejected "GPL-2.0-only wording" alternative is adopted by D11 (2026-12-08)._
+
 - **Decision:** `Copyright (C) 2026 Andy Lievertz` sits beside the licence statement in README. The licence wording stays "version 2 (GPL-2.0)", with no "only" and no SPDX headers.
 - **Alternatives:** "One Zero One" (the placeholder); the legal name plus the brand; "GPL-2.0-only" wording (Lawra's suggestion).
 - **Why:** Decided by the human: "One Zero One" isn't a legal entity. The global rule (Orchestrator `claude/CLAUDE.md`, "Copyright notices") now requires the line and sets the year range.
@@ -76,3 +78,13 @@ Append-only. Newest at the bottom.
 - **Why:** the lab doc and SSH aliases rely on the names, so a rebuild
   should need no hand step; the packaging tools prepare for future `.deb`
   work. The kickstart already carries the RPM tools, so parity holds (D6).
+
+## D11: Licence wording "version 2 only (GPL-2.0-only)" (2026-12-08)
+
+- **Decision:** the README states "GNU General Public License, version 2 only (GPL-2.0-only)". Supersedes the wording in D1 and the rejected alternative in D5.
+- **Why:** the global rule (Orchestrator `claude/CLAUDE.md`, "Copyright notices", recorded after D5) sets this wording for every OZO project. The licence is unchanged: GPLv2 section 9 already made "version 2" mean version 2 only (Lawra, 2026-12-08).
+
+## D12: Stricter ZFS checks (2026-12-08)
+
+- **Decision:** `check_zfs` also triggers on `zfsutils-linux` and on apt installs in `late_command` (with or without `in-target`, with `:arch` or `=version`); the ARC cap is the last value across echo-written `/target/etc/modprobe.d/*.conf` in name order, at least 64 MiB, and not lowered on the kernel line; anything else that changes modprobe.d fails closed.
+- **Why:** Contesta's mutants P2, P3, P16, P18, P19, P22, P23, P29; each rule has self-test cases the old checker misses. PaulBlart found nothing to fix in the preseed (Debian's signed archive).

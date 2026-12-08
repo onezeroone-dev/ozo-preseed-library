@@ -2,6 +2,14 @@
 
 Newest first. Use 3–6 lines per session.
 
+## 2026-12-08 (lab improvements, reviews and hardening)
+
+- Agents: consultant, Linny, Commela, Lawra, PaulBlart, Contesta
+- Commela updated the README; Lawra passed it (GPL-2.0-only wording, D11;
+  ZFS/CDDL sentence). PaulBlart: no findings in the preseed.
+- Contesta audited three times; Linny hardened `check_zfs` (193 to 203
+  cases, D12). Final: Green and sound, OK to merge.
+
 ## 2026-12-05 (OZO Linux Lab ready)
 
 Agents: the consultant.

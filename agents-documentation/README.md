@@ -25,7 +25,7 @@ Approved plans go in `plans/` (create it with the first one), named
 ## Other project docs
 
 - [../README.md](../README.md): the preseed, usage, passwords, automatic updates, troubleshooting, how to run the tests, licence and credits.
-- [../LICENSE](../LICENSE): GPL-2.0.
+- [../LICENSE](../LICENSE): GPL-2.0-only (D11).
 - [../index.html](../index.html): the human's redirect page. Requests under `/preseed/` that don't name an existing file go on to https://onezeroone.dev. Don't change or remove it.
 - `../ozo-linux-lab-debian-13-vm.cfg`: the OZO Linux Lab Debian VM preseed.
 - `../tests/`: the test suite (see KNOWLEDGE.md).
