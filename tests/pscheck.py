@@ -1570,20 +1570,34 @@ def check_firewall(preseed, failures):
 def check_zfs(preseed, failures):
     """OpenZFS with DKMS: kernel headers, the contrib component and an ARC cap (lab improvements plan)."""
     packages = preseed.get("pkgsel/include", "").split()
-    # Determine if the preseed doesn't install zfs-dkms
-    if "zfs-dkms" not in packages:
+    # zfsutils-linux recommends zfs-dkms, which the installer installs with it, so either one means ZFS
+    names = [name for name in ("zfs-dkms", "zfsutils-linux") if name in packages]
+    # Determine if the preseed doesn't install ZFS
+    if not names:
         return
+    name = names[0]
     # Determine if the kernel headers are missing, so a new kernel would get no module
     if "linux-headers-amd64" not in packages:
-        failures.append("zfs: pkgsel/include has zfs-dkms but not linux-headers-amd64, so DKMS can't build the module for a new kernel and it would boot without ZFS")
+        failures.append(f"zfs: pkgsel/include has {name} but not linux-headers-amd64, so DKMS can't build the module for a new kernel and it would boot without ZFS")
     # Determine if the contrib component, where ZFS lives, isn't turned on
     if preseed.get("apt-setup/contrib") != "true":
-        failures.append(f"zfs: pkgsel/include has zfs-dkms, which is in contrib, but apt-setup/contrib is {preseed.get('apt-setup/contrib')!r}, not 'true'")
+        failures.append(f"zfs: pkgsel/include has {name}, which is in contrib, but apt-setup/contrib is {preseed.get('apt-setup/contrib')!r}, not 'true'")
     written, _used = echo_writes(preseed.commands("preseed/late_command") or [])
+    # modprobe reads its folder's files in name order, and the last zfs_arc_max it passes wins
+    folder = "/target/etc/modprobe.d/"
+    paths = sorted((path for path in written if path.startswith(folder) and path.endswith(".conf")), key=os.path.basename)
+    arc = None
+    # Iterate over the lines of the echo-written modprobe.d files, in reading order
+    for line in (line for path in paths for line in written[path]):
+        words = line.split()
+        # Determine if the line sets options for zfs; keep its last zfs_arc_max
+        if words[:2] == ["options", "zfs"]:
+            arc = next((word.partition("=")[2] for word in reversed(words[2:]) if word.startswith("zfs_arc_max=")), arc)
     lines = written.get("/target/etc/modprobe.d/zfs.conf", [])
-    # Determine if no echo write caps the ARC
-    if not any(re.match(r"^options\s+zfs\s+(.*\s)?zfs_arc_max=[1-9][0-9]*(\s|$)", line.strip()) for line in lines):
-        failures.append("zfs: late_command doesn't echo 'options zfs zfs_arc_max=<bytes>' into /target/etc/modprobe.d/zfs.conf, so the ARC would take half of the RAM")
+    # Determine if zfs.conf doesn't cap the ARC, or a later line or file leaves it uncapped
+    if not any(re.match(r"^options\s+zfs\s+(.*\s)?zfs_arc_max=[1-9][0-9]*(\s|$)", line.strip()) for line in lines) \
+            or not re.match(r"^[1-9][0-9]*$", arc or ""):
+        failures.append(f"zfs: late_command doesn't echo 'options zfs zfs_arc_max=<bytes>' into /target/etc/modprobe.d/zfs.conf as the last value read (got {arc!r}), so the ARC would take half of the RAM")
 
 
 def check_syntax(preseed, failures):

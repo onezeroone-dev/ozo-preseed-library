@@ -30,7 +30,8 @@
 #   u01-u22    automatic updates
 #   fw01-fw04  firewall commands
 #   sh01-sh10  shell the checks can't follow, and unchecked files
-#   z01-z05    OpenZFS from contrib with DKMS: headers, contrib, ARC cap
+#   z01-z08    OpenZFS from contrib with DKMS (or zfsutils-linux): headers,
+#              contrib, and the ARC cap as the last value read
 #   p01-p13    copies that must still pass
 #   f01-f03    discovery: an upper-case extension, a symbolic link, a subfolder
 #
@@ -806,6 +807,15 @@ expect 1 "zfs: late_command doesn't echo 'options zfs zfs_arc_max=<bytes>'"
 new_case z05-zfs-cap-in-other-file "$LAB"
 sub "} > /target/etc/modprobe.d/zfs.conf" "} > /target/etc/modprobe.d/other.conf"
 expect 1 "zfs: late_command doesn't echo 'options zfs zfs_arc_max=<bytes>'"
+new_case z06-zfsutils-only-no-headers "$LAB"
+sub " linux-headers-amd64 zfs-dkms zfsutils-linux" " zfsutils-linux"
+expect 1 "zfs: pkgsel/include has zfsutils-linux but not linux-headers-amd64"
+new_case z07-zfs-arc-zero-appended "$LAB"
+sub "    } > /target/etc/modprobe.d/zfs.conf; \\\n" "    } > /target/etc/modprobe.d/zfs.conf; \\\n    echo 'options zfs zfs_arc_max=0' >> /target/etc/modprobe.d/zfs.conf; \\\n"
+expect 1 "zfs: late_command doesn't echo 'options zfs zfs_arc_max=<bytes>'" "(got '0')"
+new_case z08-zfs-arc-zero-later-file "$LAB"
+sub "    } > /target/etc/modprobe.d/zfs.conf; \\\n" "    } > /target/etc/modprobe.d/zfs.conf; \\\n    echo 'options zfs zfs_arc_max=0' > /target/etc/modprobe.d/zz-other.conf; \\\n"
+expect 1 "zfs: late_command doesn't echo 'options zfs zfs_arc_max=<bytes>'" "(got '0')"
 new_case p12-no-zfs "$LAB"
 sub " linux-headers-amd64 zfs-dkms zfsutils-linux" ""
 sub "        echo 'options zfs zfs_arc_max=536870912'; \\\n" ""
