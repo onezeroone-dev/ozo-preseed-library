@@ -23,14 +23,17 @@ every step below. Changes to the plan from that evidence:
 - **Tests:** the suite gained the rules this plan suggested (z01-z05, p12);
   the live test is a nested install, not a reinstall of the lab VM (the
   human's instruction, 2026-12-08). Results are in "Results 2026-12-08".
-- **Open questions:** the optional Debian packaging tools (question 1) are
-  not added, and the host name (question 2) is unchanged; both still wait
-  for the human.
+- **Open questions:** answered by the human (D10): the packaging tools are
+  added and the host name is `ozo-lab-debian13` (see "Results 2026-12-08,
+  second round").
 - **Parity (D6):** the deliberate differences from the kickstart are that
   Debian packages the bats helpers (no GitHub fetch), MariaDB needs no
   configuration, ZFS is built by DKMS (so no `modules-load.d` entry and no
   release RPM), the ARC cap is 512 MiB for the 4 GB VM, and there's no
-  libvirt or podman (no nested virtualization on this VM).
+  libvirt (no nested virtualization on this VM). Since D10 both files set
+  the lab host name, and each installs its own distribution's packaging
+  tools (RPM tools in the kickstart; devscripts, debhelper, lintian,
+  piuparts, mmdebstrap, qemu-user-static and podman here).
 
 ## Goal
 
@@ -226,7 +229,43 @@ extra install time.
   key-only; firewalld ssh only; the data disks blank.
 - **Still seen:** `vgs` shows `VFree 0` (see "Other things noticed").
 
+## Results 2026-12-08, second round (D10)
+
+- **The human's answers (D10):** set the host name `ozo-lab-debian13`, and
+  add the optional Debian packaging tools now.
+- **Packaging tools:** `devscripts debhelper lintian piuparts mmdebstrap
+  qemu-user-static podman` added to `pkgsel/include`. On the real Debian lab
+  VM, `apt-get -s install` resolved all seven (296 packages with
+  dependencies, about 220 MB to download and 930 MB on disk). Linny then
+  installed them there too (devscripts 2.25.15+deb13u1, debhelper 13.24.2,
+  lintian 2.122.0+deb13u1, piuparts 1.6.0, mmdebstrap 1.5.7-1+deb13u1,
+  qemu-user-static 10.0.13, podman 5.4.2); the VM's checkpoint predates them.
+- **Host name: the GRUB line is what sets it.** d-i asks for the host name
+  while it sets up the network, before it fetches the file. So the file sets
+  `netcfg/get_hostname` and the forcing `netcfg/hostname` (which also beats
+  DHCP and reverse DNS), and the GRUB line in the header and README now ends
+  with `netcfg/hostname=ozo-lab-debian13`. **Verified** with two nested
+  installs of the committed file: with the documented GRUB line the guest is
+  `ozo-lab-debian13` (`hostname`, `/etc/hostname`, and `/etc/hosts` with its
+  address); with the same line minus that parameter it came up as `debian`,
+  the file's values notwithstanding.
+- **Suite:** the host name is pinned in `REQUIREMENTS`
+  (`netcfg/get_hostname` and `netcfg/hostname`), and when a file forces a
+  host name `check_network` requires it on every boot line before `---`, in
+  `netcfg/get_hostname` and in the header. New cases r09-r13 and p13.
+  `pwsh tests/run-tests.ps1` exit 0, 193/193, about 100 s.
+- **The same nested guests** also had the seven tools installed and ZFS
+  built by DKMS with the 512 MiB cap; the install took about 19 minutes with
+  three guests running at once (about 11 for one).
+- **Parity (D6):** the kickstart pins its host name the same way; the
+  difference is where it must appear (Anaconda reads the `network` line
+  after fetching the file; d-i needs it on the boot line). The kickstart has
+  the RPM tools and this file the Debian ones.
+
 ## Open questions for the human
+
+Both answered by the human on 2026-12-08 (D10); kept below for the record.
+
 
 1. Add the optional Debian packaging tools now (step 2)?
 2. Give the lab preseed a more distinctive generic host name?

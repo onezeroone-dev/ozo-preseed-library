@@ -27,10 +27,13 @@ None. The first real install needs the human to merge to `main`.
    headers and an ARC cap of 512 MiB; the suite has new z01-z05 and p12 cases
    (187/187, exit 0). A nested install of the committed file on `ozo-lab-alma10`
    passed every check in the plan ("Results 2026-12-08"), and DKMS built for the
-   installed kernel inside d-i. Next: the consultant runs merge-release **without a
-   release**. Open questions (Debian packaging tools, host name) still wait for
-   the human. Step 4 below is covered by this plan once merged. Contesta hasn't
-   audited the new cases yet.
+   installed kernel inside d-i. The human answered the open questions (D10): the
+   file now sets the host name `ozo-lab-debian13` (pinned, and required on the GRUB
+   line, because d-i asks for it before fetching the file; a nested install without
+   it came up as `debian`) and installs the Debian packaging tools (r09-r13, p13;
+   193/193). Next: the consultant runs merge-release **without a release**. Step 4
+   below is covered by this plan once merged. Contesta hasn't audited the new cases
+   yet.
 
 1. **Check the server after the merge.** Before the merge, `https://repositories.onezeroone.dev/preseed/` and a missing file under it both returned 302 to https://onezeroone.dev/. Run `curl -sI https://repositories.onezeroone.dev/preseed/ozo-linux-lab-debian-13-vm.cfg`. Expect `200` with the file. A 302 means `/preseed/` isn't served yet: ask the human to check the web server's pull job.
 2. **First real install** on the VM `OZO Linux Lab Debian`, from `debian-13.8.0-amd64-netinst.iso`. The human installed it from the live URL on 2026-12-05, and the lab is ready: Linny checks the items below over SSH as root (`ssh ozo-lab-debian13`). Already **Verified** by the consultant on 2026-12-05: root logs in with a key and a password is refused. Use the boot line in the README's Usage section (also in the file's header). Check and record in KNOWLEDGE.md:
