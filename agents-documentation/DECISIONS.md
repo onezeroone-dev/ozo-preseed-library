@@ -65,3 +65,14 @@ Append-only. Newest at the bottom.
   the change reaches `main` only through merge-release without a release,
   after a test install.
 - **Why:** the 2026-12-08 rebuild showed how much hand work a rebuild costs.
+
+## D10: Answers to the lab plan's open questions (2026-12-08)
+
+- **Decision (the human, 2026-12-08):** keep the bats helpers fetched from
+  GitHub at pinned tags (kickstart Q1); keep podman (kickstart Q3); **set
+  the host names in the lab cfg files**, `ozo-lab-alma10` and
+  `ozo-lab-debian13` (kickstart Q2, preseed Q2); **add the optional Debian
+  packaging tools** to the Debian lab VM now (preseed Q1).
+- **Why:** the lab doc and SSH aliases rely on the names, so a rebuild
+  should need no hand step; the packaging tools prepare for future `.deb`
+  work. The kickstart already carries the RPM tools, so parity holds (D6).
