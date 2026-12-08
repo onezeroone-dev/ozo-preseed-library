@@ -52,3 +52,16 @@ Append-only. Newest at the bottom.
 - **Alternatives:** install `linny-lab-vms_ed25519.pub` for root from the preseed, so a rebuilt VM trusts Linny from first boot (the consultant's suggestion).
 - **Why:** Decided by the human. The OZO Linux Lab is meant to be useful to other people too, and giving Linny keys is a One Zero One arrangement just for the human, the consultant and Linny.
 - **Revisit if:** the lab files gain a way to add operator-supplied keys that others can use too.
+
+## D9: Lab improvements plan approved (2026-12-08)
+
+- **Decision (the human, 2026-12-08):** approve
+  [plans/ozo-preseed-library-lab-improvements-plan-1.md](plans/ozo-preseed-library-lab-improvements-plan-1.md): move the general parts of the lab
+  toolchain into `ozo-linux-lab-debian-13-vm.cfg`. Linny may revise the plan first, using the
+  evidence from his 2026-12-08 hand restore of the rebuilt lab VMs (the
+  human had reinstalled both from the unchanged cfg files).
+- **Still applies:** the plan's scope rule (general only; no agent or
+  personal keys, no inter-VM keys, no One Zero One repos or packages), and
+  the change reaches `main` only through merge-release without a release,
+  after a test install.
+- **Why:** the 2026-12-08 rebuild showed how much hand work a rebuild costs.
