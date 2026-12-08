@@ -8,9 +8,9 @@ The files are examples and lab builds for the OZO Linux Lab. None of them is mea
 
 | File | Target | Purpose |
 | --- | --- | --- |
-| `ozo-linux-lab-debian-13-vm.cfg` | Debian 13 (trixie) Hyper-V Generation 2 VM | The OZO Linux Lab's Debian virtual machine, `OZO Linux Lab Debian`, with a static address, SSH by key only and automatic updates. |
+| `ozo-linux-lab-debian-13-vm.cfg` | Debian 13 (trixie) Hyper-V Generation 2 VM | The OZO Linux Lab's Debian virtual machine, `OZO Linux Lab Debian` (host name `ozo-lab-debian13`), with a static address, SSH by key only, automatic updates and the lab's test tools. |
 
-The file installs only a base system: an SSH server, `sudo`, the Hyper-V guest daemons, `firewalld`, `chrony`, AppArmor, `joe`, `screen`, `bzip2`, `curl`, `ca-certificates`, `bash-completion` and `unattended-upgrades`. Lab tools, such as ZFS, are installed later, after the install. The file starts with a header that lists its hostname, release, network, disk and address settings.
+The file installs a base system (an SSH server, `sudo`, the Hyper-V guest daemons, `firewalld`, `chrony`, AppArmor, `joe`, `screen`, `bzip2`, `curl`, `ca-certificates`, `bash-completion` and `unattended-upgrades`) and the lab's tools: test tools, MariaDB, OpenZFS and the Debian packaging tools (see [What the install does](#what-the-install-does)). The file starts with a header that lists its hostname, release, network, disk and address settings.
 
 The file name includes the Debian release, because the file is tied to Debian 13 (trixie). Debian 14 will need a new file.
 
@@ -22,7 +22,7 @@ The lab VM preseed passes the test suite but hasn't yet been used for a real ins
 
 - A Hyper-V Generation 2 VM (UEFI firmware) with Secure Boot off. The lab VM has 2 virtual processors and 4 GB of static memory.
 - An OS disk of at least 36 GiB at SCSI LUN 0, so that it's `/dev/sda`. The lab VM has a 40 GiB OS disk and two 10 GiB data disks for ZFS, which the install leaves blank.
-- The `OZO AD Lab NAT` virtual switch.
+- The `OZO Lab NAT` virtual switch (named `OZO AD Lab NAT` on hosts set up before 5 December 2026).
 - A Debian 13 netinst ISO image. The file was checked against `debian-13.8.0-amd64-netinst.iso`; any Debian 13 netinst image should work.
 - Network access from the installer, over HTTPS, to `https://repositories.onezeroone.dev` (for the preseed) and `https://deb.debian.org` (for the packages).
 
@@ -30,10 +30,10 @@ The lab VM preseed passes the test suite but hasn't yet been used for a real ins
 
 ## Usage
 
-The installer sets up the network before it fetches the preseed, so the URL and the static network settings both go on the installer's kernel command line, in the GRUB boot menu. Add these arguments:
+The installer sets up the network and asks for the host name before it fetches the preseed, so the URL, the static network settings and the host name all go on the installer's kernel command line, in the GRUB boot menu. Add these arguments:
 
 ```text
-auto=true priority=critical url=https://repositories.onezeroone.dev/preseed/ozo-linux-lab-debian-13-vm.cfg netcfg/disable_autoconfig=true netcfg/get_ipaddress=172.16.1.4 netcfg/get_netmask=255.255.255.0 netcfg/get_gateway=172.16.1.1 netcfg/get_nameservers=1.1.1.1 netcfg/confirm_static=true
+auto=true priority=critical url=https://repositories.onezeroone.dev/preseed/ozo-linux-lab-debian-13-vm.cfg netcfg/disable_autoconfig=true netcfg/get_ipaddress=172.16.1.4 netcfg/get_netmask=255.255.255.0 netcfg/get_gateway=172.16.1.1 netcfg/get_nameservers=1.1.1.1 netcfg/confirm_static=true netcfg/hostname=ozo-lab-debian13
 ```
 
 To add them:
@@ -47,7 +47,7 @@ To add them:
 The line then reads:
 
 ```text
-linux /install.amd/vmlinuz vga=788 auto=true priority=critical url=https://repositories.onezeroone.dev/preseed/ozo-linux-lab-debian-13-vm.cfg netcfg/disable_autoconfig=true netcfg/get_ipaddress=172.16.1.4 netcfg/get_netmask=255.255.255.0 netcfg/get_gateway=172.16.1.1 netcfg/get_nameservers=1.1.1.1 netcfg/confirm_static=true --- quiet
+linux /install.amd/vmlinuz vga=788 auto=true priority=critical url=https://repositories.onezeroone.dev/preseed/ozo-linux-lab-debian-13-vm.cfg netcfg/disable_autoconfig=true netcfg/get_ipaddress=172.16.1.4 netcfg/get_netmask=255.255.255.0 netcfg/get_gateway=172.16.1.1 netcfg/get_nameservers=1.1.1.1 netcfg/confirm_static=true netcfg/hostname=ozo-lab-debian13 --- quiet
 ```
 
 What the arguments do:
@@ -56,6 +56,7 @@ What the arguments do:
 - `priority=critical` hides every question below critical priority.
 - `url=` names the preseed.
 - The `netcfg/` arguments set the static address: 172.16.1.4/24, with the Hyper-V host's network address translation (NAT) at 172.16.1.1 as the gateway. The address is outside the AD lab's DHCP range.
+- `netcfg/hostname=` sets the host name, `ozo-lab-debian13`. Without it on the GRUB line, the installer names the VM `debian`, because it asks for the host name before the preseed loads.
 
 The arguments go before `---`, because the installer copies anything after `---` into the installed system's kernel command line.
 
@@ -64,7 +65,8 @@ The VM uses Cloudflare's public resolver (1.1.1.1) for DNS. To use another resol
 ### What the install does
 
 - Sets the locale to `en_US.UTF-8`, the keyboard to US and the time zone to UTC. It syncs the clock over NTP during the install, and `chrony` keeps it in sync afterwards.
-- Installs from `https://deb.debian.org/debian` (trixie), with the security and updates repositories.
+- Sets the host name to `ozo-lab-debian13`, with no domain.
+- Installs from `https://deb.debian.org/debian` (trixie), with the security and updates repositories and the `contrib` component (for OpenZFS).
 - Partitions `/dev/sda` with GPT: a 600 MB EFI system partition, a 1,024 MB `/boot`, and an LVM volume group named `debian` with these ext4 volumes and swap:
 
   | Mount point | Size (MB) |
@@ -79,7 +81,11 @@ The VM uses Cloudflare's public resolver (1.1.1.1) for DNS. To use another resol
   | swap | 4,000 |
 
   Sizes are in MB (1,000,000 bytes). The layout totals 36,624 MB, which leaves about 6 GB free in the volume group on a 40 GiB disk. `/tmp` is on disk rather than in memory, to leave the VM's memory for ZFS.
-- Installs the packages listed above, then installs all available updates.
+- Installs the base packages listed above and the lab's tools, then installs all available updates. Building the ZFS module and downloading the extra packages (about 220 MB) make the install several minutes longer. The lab's tools are:
+  - **Test tools:** `git`, `rsync`, `acl`, `attr`, `shellcheck`, `bats` with the `bats-support`, `bats-assert` and `bats-file` helper libraries (Debian's packages, in `/usr/lib/bats`), and `rdiff-backup`.
+  - **MariaDB:** `mariadb-server` and `mariadb-client`, with Debian's default settings: enabled, listening on 127.0.0.1 only, and root logging in through the local socket, with no database password.
+  - **OpenZFS:** `zfs-dkms` and `zfsutils-linux` from `contrib`, built with Dynamic Kernel Module Support (DKMS) against `linux-headers-amd64`. The ARC (ZFS's memory cache) is capped at 512 MiB in `/etc/modprobe.d/zfs.conf`, and Debian's `zfs-load-module.service` loads the module at boot.
+  - **Debian packaging tools:** `devscripts`, `debhelper`, `lintian`, `piuparts`, `mmdebstrap`, `qemu-user-static` (to run arm64 and other foreign binaries) and `podman`.
 - Sets up the firewall (`firewalld`) to allow SSH only.
 - Turns on automatic updates (see [Automatic updates](#automatic-updates)).
 - Installs the GRUB boot loader to the EFI system partition, and also to the removable-media path, in case the firmware loses its boot entry.
@@ -89,7 +95,7 @@ The VM uses Cloudflare's public resolver (1.1.1.1) for DNS. To use another resol
 
 The preseed is public, so it uses the well-known password `password` on purpose. A real password would be published too, and even a hashed password can be cracked offline. The preseed therefore expires that password during the install, so the first login must change it.
 
-- There is no regular user. The hostname is `debian`, with no domain.
+- There is no regular user. The host name is `ozo-lab-debian13`, with no domain.
 - The root account has the password `password`.
 - SSH accepts root logins by key only (`PermitRootLogin prohibit-password`), never by password.
 
@@ -109,13 +115,15 @@ The lab VM installs every update automatically, once a day, with `unattended-upg
 
 The file names the release (`trixie`) literally. After an upgrade to Debian 14, edit that file, or the automatic updates won't follow the new release.
 
-**If you install ZFS later:** ZFS's kernel module must match the kernel it runs on. Debian's ZFS packages rebuild the module with DKMS, which needs each kernel's headers; without them, after the next restart, the VM runs the new kernel without ZFS and the pools don't import. Install `linux-headers-amd64` with ZFS, so every new kernel brings its headers. Install ZFS from Debian 13's `contrib` area (or from backports for ZFS alone), and don't use a backports kernel. If the pools don't import after a restart onto a new kernel, no data is lost: the previous kernel normally stays installed, so choose it under **Advanced options** in the GRUB menu. After an automatic update, check `dkms status`, `dpkg --audit` and the logs in `/var/log/unattended-upgrades/`. Keep a Hyper-V checkpoint to fall back on.
+**ZFS and new kernels:** ZFS's kernel module must match the kernel it runs on. Debian's ZFS packages rebuild the module with DKMS, which needs each kernel's headers; without them, after the next restart, the VM runs the new kernel without ZFS and the pools don't import. The preseed installs `linux-headers-amd64`, so every new kernel brings its headers. Keep ZFS from Debian 13's `contrib` component (or from backports for ZFS alone), and don't use a backports kernel. If the pools don't import after a restart onto a new kernel, no data is lost: the previous kernel normally stays installed, so choose it under **Advanced options** in the GRUB menu. After an automatic update, check `dkms status`, `dpkg --audit` and the logs in `/var/log/unattended-upgrades/`. Keep a Hyper-V checkpoint to fall back on.
 
 ### Troubleshooting
 
 - **The install stops at "Starting up the partitioner".** The disk guard found that `/dev/sda` is missing or smaller than 36 GiB, which usually means the disks were detected in a different order. Nothing was partitioned. Press `Alt+F4` to read the reason on the log console, then turn off the VM and check that the OS disk is at SCSI LUN 0.
 - **"Failed to run preseeded command" appears.** Read the message before you press **Continue**: the SSH and password settings may not be complete.
 - **The VM boots back into the installer.** The ISO wasn't ejected. Remove it in PowerShell on the Hyper-V host with `Set-VMDvdDrive -VMName 'OZO Linux Lab Debian' -Path $null`.
+- **The installed VM is called `debian`.** `netcfg/hostname=ozo-lab-debian13` was missing from the GRUB line. Add it next time, or change the name after the install with `hostnamectl set-hostname ozo-lab-debian13` (and update `/etc/hosts`).
+- **ZFS test pools stop the next boot in emergency mode.** Run `zpool labelclear -f <file>` before you delete a file used as a pool device. Labels left behind in freed space can make `blkid` see two signatures on a volume; the volume then gets no `/dev/disk/by-uuid` link, and the boot stops.
 - **The installer reports a bad preseed file.** Check the URL; see [How the server answers](#how-the-server-answers).
 
 ### How the server answers
@@ -181,7 +189,7 @@ The suite checks every preseed in the repository: every file whose name ends in 
 
 1. reads the Debian release from the `# Version : Debian N (codename)` header line, and checks it against the `mirror/suite` setting;
 2. checks the file with `debconf-set-selections --checkonly`, treating warnings as errors;
-3. checks each shell command setting (`preseed/early_command`, `partman/early_command`, `preseed/late_command` and `preseed/include_command`) with ShellCheck;
+3. checks each shell command setting (`preseed/early_command`, `partman/early_command` and `preseed/late_command`) with ShellCheck; it also checks `preseed/include_command`, although step 4 always fails a file that uses it (see "No unchecked files" below);
 4. runs the policy and regression checks in `tests/pscheck.py`, which read the shell command settings with a small shell reader.
 
 Together, these checks mean every preseed must meet these rules:
@@ -191,20 +199,21 @@ Together, these checks mean every preseed must meet these rules:
 - **Valid settings and shell.** `debconf-set-selections --checkonly` accepts the file with no warnings, and ShellCheck finds no problems in its shell command settings.
 - **Shell the checks can follow.** Each shell command setting must be one the checks' shell reader can follow. These fail anywhere in a command setting, including behind `command`, `in-target` or another wrapper, because the checks can't vouch for them: `case`, here-documents and function definitions; `eval`, `.`, `source`, `alias` and `trap`; unbalanced keywords, such as an `if` with no `fi`, and unterminated quotes; and redirections to a file name worked out at run time.
 - **No unchecked files.** `preseed/include`, `preseed/include_command` and `preseed/run` fail, because the files and scripts they load are never checked.
-- **Pinned requirements (lab files).** A lab file's required values are listed under its file name in `REQUIREMENTS` in `tests/pscheck.py`. For the lab VM, they are a static address (automatic configuration off), the address 172.16.1.4, netmask 255.255.255.0, gateway 172.16.1.1 and name server 1.1.1.1, and `/dev/sda` for both partitioning and the boot loader. A change to one of these fails even when it's made consistently everywhere in the file. A lab file is one whose file name or header URL starts with `ozo-linux-lab-`, or whose first header line names the OZO Linux Lab. A lab file with no entry in `REQUIREMENTS` fails, including when you test another folder, so a renamed copy can't drop the requirements. Other files need no entry.
+- **Pinned requirements (lab files).** A lab file's required values are listed under its file name in `REQUIREMENTS` in `tests/pscheck.py`. For the lab VM, they are a static address (automatic configuration off), the address 172.16.1.4, netmask 255.255.255.0, gateway 172.16.1.1 and name server 1.1.1.1; the host name `ozo-lab-debian13`, in both `netcfg/get_hostname` and `netcfg/hostname`; and `/dev/sda` for both partitioning and the boot loader. A change to one of these fails even when it's made consistently everywhere in the file. A lab file is one whose file name or header URL starts with `ozo-linux-lab-`, or whose first header line names the OZO Linux Lab. A lab file with no entry in `REQUIREMENTS` fails, including when you test another folder, so a renamed copy can't drop the requirements. Other files need no entry.
 - **Password expiry.** Every account that has a password is expired with `in-target chage -d 0 <account>` (or `chroot /target chage -d 0 <account>`) in `preseed/late_command`; `-d0`, `--lastday 0` and `--lastday=0` count too. That command must be at the top level (not inside an `if` or a loop, and not conditional), and either be the last command or come after a top-level `set -e`, so a failed `chage` stops the install; `set -- -e` doesn't count as `set -e`. Before it, nothing turns `set -e` off (`set +e`, `set +o errexit` or `command set +e`, at any depth), and no `exit`, `return` or `exec` ends the script. After it, any command with a word naming a password or ageing command (`passwd`, `chage`, `chpasswd`, `chgpasswd`, `usermod`, `useradd`, `newusers`, `lpasswd`, `lchage`, `lusermod`, `pwconv`, `pwunconv`, `vipw` or `pwck`) fails, even through a wrapper such as `in-target`, `sudo`, `xargs`, `timeout`, `setsid` or `runuser`, and inside `sh -c` or `$(...)`; `chage -d 0` for another account is allowed. Each password matches its `-again` copy.
 - **No other way to set a password.** No command sets, removes or unlocks a password with `chpasswd`, `newusers`, `passwd --stdin`, `passwd -d`, `passwd -u`, `usermod -p`, `usermod -U`, `useradd -p` or `useradd --password` (or their other long forms), whether written with a full path or with the flag's value attached.
 - **HTTPS only.** The mirror uses HTTPS and names a host, and no `http://` or `ftp://` URL appears anywhere in the file.
-- **Boot line and network.** The header URL matches the file name. The header's boot lines carry `auto=true` and `priority=critical` (or their long names) and the URL, all before `---`; with a static address, they also carry the same network values as the file and `netcfg/confirm_static`. The static address, netmask, gateway and name servers are valid, the gateway is in the subnet, and all agree with the header.
+- **Boot line and network.** The header URL matches the file name. The header's boot lines carry `auto=true` and `priority=critical` (or their long names) and the URL, all before `---`; with a static address, they also carry the same network values as the file and `netcfg/confirm_static`. The static address, netmask, gateway and name servers are valid, the gateway is in the subnet, and all agree with the header. When the file forces a host name with `netcfg/hostname`, the boot lines carry the same `netcfg/hostname=`, `netcfg/get_hostname` (if set) names the same host, and so does the header's Hostname field.
 - **One target disk and a working guard.** `partman-auto/method` is set. The file installs to exactly one disk under `/dev/`, and puts the boot loader on the same disk. No command setting may run `debconf-set` or `debconf-set-selections` in any form that names `partman-auto/disk` or `grub-installer/bootdev`. The header names the disk and its minimum size, as in `# OS disk : /dev/sda, at least 36 GiB`. The `partman/early_command` disk guard reads the disk's size from `/sys/block/<disk>/size`; run against a simulated `/sys`, it must stop for a missing disk, a 10 GiB disk and a disk one sector under the minimum, and let a disk of the minimum size through. The guard runs in a sandbox: as the user `nobody` when the suite runs as root, with an empty environment, a minimal `PATH`, a 10-second limit and, where `unshare` works, no network. It may use only `sleep`, `logger`, the shell's built-ins and `cat`, `cut`, `expr`, `grep`, `head`, `sed`, `tail`, `tr` and `wc`, called by name. A command named by its path, or worked out at run time, fails without running the guard. A command the shell reports as not found fails, even if `|| true` hides its exit code 127. A guard that runs past the limit fails. The guard stops the install by waiting, not by exiting, because the debian-installer carries on after a failed command; Anaconda stops on a failed `%pre --erroronfail`, so the OZO Kickstart Library's guard exits instead.
 - **SSH and APT configuration.** Nothing touches `/etc/ssh` or `/etc/apt/apt.conf.d` (with or without `/target`) except top-level, unconditional `echo` writes (`echo '...' > file` or `{ echo ...; } > file`) to an SSH drop-in, `/etc/ssh/sshd_config.d/<name>.conf`, or to a file in `/etc/apt/apt.conf.d`; `mkdir -p` of `sshd_config.d`; and a `chmod` of those files that doesn't make them group- or world-writable. These `echo` writes are the only file contents the checks read. Nothing may write `/etc/apt/apt.conf`. Paths are normalised (`//` and `/./`) before they're checked.
 - **SSH by key only.** Wherever the `openssh-server` questions are preseeded, they're set to keys only. When an SSH server is installed, `preseed/late_command` writes an SSH drop-in that sets `PermitRootLogin prohibit-password` (or its old name `without-password`, or `no`), `PasswordAuthentication no` and `KbdInteractiveAuthentication no`. `ChallengeResponseAuthentication` counts as `KbdInteractiveAuthentication`, and as in sshd, the first value set wins. `Match` and `Include` fail.
 - **Automatic updates.** `unattended-upgrades` is installed and not turned off. An APT file written by `preseed/late_command`, named `52` or later so it's read after the package's own files, sets `APT::Periodic::Update-Package-Lists` and `APT::Periodic::Unattended-Upgrade` to `"1"` and `Unattended-Upgrade::Automatic-Reboot` to `"false"` (or `"0"`). Its `Origins-Pattern` entries cover the release and its `-security` and `-updates` suites, using only `origin=Debian`, `codename=` and, optionally, the matching `label=`. Keys are compared without regard to case. Keys the checks don't know, such as `Unattended-Upgrade::Package-Blacklist` and `APT::Periodic::Enable` (either can quietly stop updates), and lines in any other form fail. An `Automatic-Reboot` set to anything but `false` or `0`, anywhere, counts as turning automatic reboots on. No command may name `unattended-upgrades` or the `apt-daily` units (for example `systemctl disable` or `mask`, or `apt-get purge`).
+- **OpenZFS with DKMS.** When `pkgsel/include` has `zfs-dkms`, it also has `linux-headers-amd64`, `apt-setup/contrib` is `true`, and `preseed/late_command` writes `options zfs zfs_arc_max=` with a number above 0 to `/target/etc/modprobe.d/zfs.conf` with `echo`.
 - **Firewall commands that work during the install.** No command runs `firewall-cmd` (the firewall service isn't running yet) or `firewall-offline-cmd --permanent` (there is no such option), and `firewall-offline-cmd` runs only through `in-target`.
 
 ### The self-test
 
-When the suite tests the repository (with no folder argument), it then runs a self-test, `tests/self-test.sh`, with 181 cases. The self-test proves the checks still catch the bugs they're meant to catch: it copies the real preseed into a temporary folder, breaks each copy in one known way, and confirms the suite fails it with the expected message. Nothing broken is ever saved in the repository. It's skipped when you test another folder. To run it on its own, from the repository root:
+When the suite tests the repository (with no folder argument), it then runs a self-test, `tests/self-test.sh`, with 193 cases. The self-test proves the checks still catch the bugs they're meant to catch: it copies the real preseed into a temporary folder, breaks each copy in one known way, and confirms the suite fails it with the expected message. Nothing broken is ever saved in the repository. It's skipped when you test another folder. To run it on its own, from the repository root:
 
 ```sh
 sh tests/self-test.sh
@@ -223,7 +232,8 @@ The checks are heuristics against honest mistakes. They aren't a full shell pars
 - file contents written with anything but `echo`; a `printf`, `tee` or here-document that touches the SSH or APT configuration fails instead;
 - SSH settings outside the `preseed/late_command` drop-ins, or APT settings outside its files (such as the package's own `50unattended-upgrades`); no SSH drop-in is required when no SSH server is installed, and the list of allowed APT keys is a judgement call;
 - SSH options set through `SSHD_OPTS` in `/etc/default/ssh`, or an `openssh-server` installed from `preseed/late_command`, which skips the SSH checks;
-- a disk guard command whose "not found" message is hidden with `2>/dev/null`.
+- a disk guard command whose "not found" message is hidden with `2>/dev/null`;
+- a disk guard that sets its own `PATH` (`PATH=...`) or runs `command -p`, either of which can reach commands outside the sandbox's minimal `PATH`.
 
 Also:
 
@@ -236,10 +246,10 @@ Also:
 
 Copyright (C) 2026 Andy Lievertz
 
-This project is licensed under the GNU General Public License, version 2 (GPL-2.0). See [the LICENSE file](LICENSE) for the full text.
+This project is licensed under the GNU General Public License, version 2 only (GPL-2.0-only). See [the LICENSE file](LICENSE) for the full text.
 
 ## Acknowledgements
 
-This project was made with AI assistance: Claude, an AI model by Anthropic, used through Claude Code. Claude worked as a consultant and as the agents the consultant coordinated, each given its own instructions: Linny (server engineering: the preseed and the test suite), Pshelly (the PowerShell test wrapper, adapted from the one in the OZO Kickstart Library), Commela (documentation), Lawra (licensing review) and Contesta (test audit). The maintainer directed and reviewed this work and remains responsible for it.
+This project was made with AI assistance: Claude, an AI model by Anthropic, used through Claude Code. Claude worked as a consultant and as the agents the consultant coordinated, each given its own instructions: Linny (server engineering: the preseed, the lab VM's test tooling and the test suite), Pshelly (the PowerShell test wrapper, adapted from the one in the OZO Kickstart Library), Commela (documentation), Lawra (licensing review) and Contesta (test audit). The maintainer directed and reviewed this work and remains responsible for it.
 
 Please visit [One Zero One](https://onezeroone.dev) to learn more about the maintainer's other work.

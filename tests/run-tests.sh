@@ -9,7 +9,8 @@
 #   2. runs "debconf-set-selections --checkonly" (any warning, such as an
 #      unknown type, counts as a failure);
 #   3. runs shellcheck on each shell command setting (preseed/early_command,
-#      partman/early_command, preseed/late_command, preseed/include_command);
+#      partman/early_command, preseed/late_command, and
+#      preseed/include_command, which step 4 always fails);
 #   4. runs the policy and regression checks in tests/pscheck.py:
 #      - syntax the Debian installer's parser reads differently from
 #        debconf's (indented comments, comments or blank lines inside a
@@ -24,10 +25,11 @@
 #        the files they load are never checked;
 #      - the human's requirements, pinned per file name in REQUIREMENTS
 #        (for the lab VM: static 172.16.1.4/255.255.255.0, gateway
-#        172.16.1.1, name server 1.1.1.1, /dev/sda), so a change made
-#        consistently everywhere still fails; a lab file (a file name or
-#        header URL starting with ozo-linux-lab-, or a first header line
-#        naming the OZO Linux Lab) with no entry fails;
+#        172.16.1.1, name server 1.1.1.1, host name ozo-lab-debian13,
+#        /dev/sda), so a change made consistently everywhere still fails;
+#        a lab file (a file name or header URL starting with
+#        ozo-linux-lab-, or a first header line naming the OZO Linux Lab)
+#        with no entry fails;
 #      - every account with a password is expired with a top-level
 #        "in-target chage -d 0 <account>" in preseed/late_command that is
 #        the last command or comes after a top-level "set -e" ("-d0",
@@ -45,7 +47,8 @@
 #        carry auto=true, priority=critical, the URL and (for static
 #        addressing) the same network values as the file, before "---";
 #        the static address, mask, gateway and name servers are valid and
-#        agree with the header;
+#        agree with the header; a host name forced with netcfg/hostname is
+#        on the boot lines too, and netcfg/get_hostname and the header agree;
 #      - automatic partitioning is set up, with exactly one target disk,
 #        the same disk for the boot loader, and a partman/early_command
 #        disk guard that runs no command by its path, and that, run against
@@ -76,7 +79,9 @@
 #        and no command names unattended-upgrades or the apt-daily units
 #        (systemctl disable or mask, apt-get purge);
 #      - no firewall-cmd, no "firewall-offline-cmd --permanent", and
-#        firewall-offline-cmd only through in-target.
+#        firewall-offline-cmd only through in-target;
+#      - zfs-dkms comes with linux-headers-amd64 and the contrib component,
+#        and late_command caps the ARC in /target/etc/modprobe.d/zfs.conf.
 # Preseeds are found by name, *.cfg in any case, including symbolic links.
 # When it tests the repo (no folder given), it then runs tests/self-test.sh,
 # which checks that the suite catches broken copies of the preseeds.

@@ -10,13 +10,29 @@
 # because the preseed changed) stops the self-test with exit 2, so a case
 # can't pass by testing an unbroken file.
 #
-# Cases: a green baseline; each missing tool (exit 2); an empty folder; a
-# python3 that fails to extract or fails silently (x03, x04); one broken
-# copy per check and per branch, including changes made consistently
-# everywhere (r01-r05), renamed copies of the lab file (r06-r08), the host
-# name (r09-r13) and shell
-# the checks can't follow (sh01-sh10); ZFS from contrib (z01-z05); copies
-# that must still pass (p01-p13); and the discovery cases (f01-f03).
+# Cases, by family (one broken copy per check and per branch):
+#   baseline   a green run of the real preseed
+#   x01-x04    each missing tool (exit 2), an empty folder, and a python3
+#              that fails to extract or fails silently
+#   s01-s09    the installer's own parser: comments, backslashes, globs,
+#              CRLF and duplicates
+#   c01        a setting with an unknown type
+#   k01-k02    ShellCheck findings
+#   v01-v05    the header's release and mirror/suite
+#   h01-h04    HTTPS only
+#   n01-n15    the header URL, the boot line and the static network
+#   r01-r13    the pinned requirements: changes made consistently everywhere
+#              (r01-r05), renamed copies of the lab file (r06-r08) and the
+#              host name (r09-r13)
+#   w01-w43    the password expiry and other ways to set a password
+#   d01-d19    the target disk and the disk guard
+#   ssh01-ssh18  SSH by key only
+#   u01-u22    automatic updates
+#   fw01-fw04  firewall commands
+#   sh01-sh10  shell the checks can't follow, and unchecked files
+#   z01-z05    OpenZFS from contrib with DKMS: headers, contrib, ARC cap
+#   p01-p13    copies that must still pass
+#   f01-f03    discovery: an upper-case extension, a symbolic link, a subfolder
 #
 # Requirements: the same as run-tests.sh. Run from the repo root, inside the
 # WSL distro Debian or any Debian host:
