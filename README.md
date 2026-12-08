@@ -256,6 +256,6 @@ This project is licensed under the GNU General Public License, version 2 only (G
 
 ## Acknowledgements
 
-This project was made with AI assistance: Claude, an AI model by Anthropic, used through Claude Code. Claude worked as a consultant and as the agents the consultant coordinated, each given its own instructions: Linny (server engineering: the preseed, the lab VM's test tooling and the test suite), Pshelly (the PowerShell test wrapper, adapted from the one in the OZO Kickstart Library), Commela (documentation), Lawra (licensing review) and Contesta (test audit). The maintainer directed and reviewed this work and remains responsible for it.
+This project was made with AI assistance: Claude, an AI model by Anthropic, used through Claude Code. Claude worked as a consultant and as the agents the consultant coordinated, each given its own instructions: Linny (server engineering: the preseed, the lab VM's test tooling and the test suite), Pshelly (the PowerShell test wrapper, adapted from the one in the OZO Kickstart Library), Commela (documentation), Lawra (licensing review), Contesta (test audit) and PaulBlart (supply-chain security review). The maintainer directed and reviewed this work and remains responsible for it.
 
 Please visit [One Zero One](https://onezeroone.dev) to learn more about the maintainer's other work.

@@ -53,3 +53,5 @@ list, so keep it accurate and don't remove past contributors.
 - Commela: README and comment review
 - Lawra: licensing and disclosure review
 - Contesta: test audits and official runs
+- Linny (2026-12-08): lab VM test tooling (MariaDB, ZFS, packaging tools, host name) and checker rules
+- PaulBlart: supply-chain security review of the lab preseed (2026-12-08)
