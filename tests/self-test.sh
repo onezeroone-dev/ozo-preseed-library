@@ -30,8 +30,10 @@
 #   u01-u22    automatic updates
 #   fw01-fw04  firewall commands
 #   sh01-sh10  shell the checks can't follow, and unchecked files
-#   z01-z08    OpenZFS from contrib with DKMS (or zfsutils-linux): headers,
-#              contrib, and the ARC cap as the last value read
+#   z01-z15    OpenZFS from contrib with DKMS (or zfsutils-linux, also from
+#              late_command or with an architecture): headers, contrib, the
+#              ARC cap as the last value read and at least 64 MiB, not set on
+#              the kernel line, and modprobe.d changed only by the echo writes
 #   p01-p13    copies that must still pass
 #   f01-f03    discovery: an upper-case extension, a symbolic link, a subfolder
 #
@@ -816,6 +818,30 @@ expect 1 "zfs: late_command doesn't echo 'options zfs zfs_arc_max=<bytes>'" "(go
 new_case z08-zfs-arc-zero-later-file "$LAB"
 sub "    } > /target/etc/modprobe.d/zfs.conf; \\\n" "    } > /target/etc/modprobe.d/zfs.conf; \\\n    echo 'options zfs zfs_arc_max=0' > /target/etc/modprobe.d/zz-other.conf; \\\n"
 expect 1 "zfs: late_command doesn't echo 'options zfs zfs_arc_max=<bytes>'" "(got '0')"
+# ZFS gaps from Contesta's rerun: installs in late_command or with an architecture, the ARC floor,
+# the kernel command line, and modprobe.d changed outside the echo writes (P16, P18, P19, P22, P23, P29)
+new_case z09-zfs-late-apt-get-no-headers "$LAB"
+sub " linux-headers-amd64 zfs-dkms zfsutils-linux" ""
+sub "    in-target update-initramfs -u; \\\n" "    in-target apt-get -y install zfsutils-linux; \\\n    in-target update-initramfs -u; \\\n"
+expect 1 "zfs: pkgsel/include has zfsutils-linux but not linux-headers-amd64"
+new_case z10-zfsutils-with-arch-no-headers "$LAB"
+sub " linux-headers-amd64 zfs-dkms zfsutils-linux" " zfsutils-linux:amd64"
+expect 1 "zfs: pkgsel/include has zfsutils-linux but not linux-headers-amd64"
+new_case z11-zfs-arc-below-floor "$LAB"
+sub "zfs_arc_max=536870912" "zfs_arc_max=1"
+expect 1 "zfs: late_command doesn't echo 'options zfs zfs_arc_max=<bytes>'" "(got '1')"
+new_case z12-zfs-arc-on-kernel-line "$LAB"
+sub "zfs-dkms zfs-dkms/note-incompatible-licenses note\n" "zfs-dkms zfs-dkms/note-incompatible-licenses note\nd-i debian-installer/add-kernel-opts string zfs.zfs_arc_max=0\n"
+expect 1 "zfs: the kernel command line sets zfs.zfs_arc_max=0"
+new_case z13-zfs-printf-later-file "$LAB"
+sub "    in-target update-initramfs -u; \\\n" "    printf '%s' 'options zfs zfs_arc_max=0' > /target/etc/modprobe.d/zz-other.conf; \\\n    in-target update-initramfs -u; \\\n"
+expect 1 "zfs: preseed/late_command runs 'printf %s options zfs zfs_arc_max=0' on modprobe.d"
+new_case z14-zfs-tee-later-file "$LAB"
+sub "    in-target update-initramfs -u; \\\n" "    echo 'options zfs zfs_arc_max=0' | tee /target/etc/modprobe.d/zz-other.conf; \\\n    in-target update-initramfs -u; \\\n"
+expect 1 "zfs: preseed/late_command runs 'tee /target/etc/modprobe.d/zz-other.conf' on modprobe.d"
+new_case z15-zfs-cap-removed "$LAB"
+sub "    in-target update-initramfs -u; \\\n" "    rm -f /target/etc/modprobe.d/zfs.conf; \\\n    in-target update-initramfs -u; \\\n"
+expect 1 "zfs: preseed/late_command runs 'rm -f /target/etc/modprobe.d/zfs.conf' on modprobe.d"
 new_case p12-no-zfs "$LAB"
 sub " linux-headers-amd64 zfs-dkms zfsutils-linux" ""
 sub "        echo 'options zfs zfs_arc_max=536870912'; \\\n" ""

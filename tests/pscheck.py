@@ -1567,11 +1567,43 @@ def check_firewall(preseed, failures):
                     failures.append(f"firewall: 'firewall-offline-cmd' in {question} runs in the installer; use 'in-target firewall-offline-cmd'")
 
 
+# OpenZFS ignores a zfs_arc_max below 64 MiB (zfs(4), OpenZFS 2.2)
+ARC_FLOOR = 67108864
+# The packages that install OpenZFS on Debian; zfsutils-linux recommends zfs-dkms, which the installer installs with it
+ZFS_PACKAGES = ("zfs-dkms", "zfsutils-linux")
+
+
+def debian_package(word):
+    """Return a package argument without its architecture, version or release (zfsutils-linux:amd64 gives zfsutils-linux)."""
+    return re.split(r"[:=/]", word, maxsplit=1)[0]
+
+
+def arc_ok(value):
+    """Return True if a zfs_arc_max value is a whole number of bytes that OpenZFS honours (at least 64 MiB)."""
+    return bool(re.match(r"^[1-9][0-9]*$", value or "")) and int(value) >= ARC_FLOOR
+
+
 def check_zfs(preseed, failures):
     """OpenZFS with DKMS: kernel headers, the contrib component and an ARC cap (lab improvements plan)."""
-    packages = preseed.get("pkgsel/include", "").split()
-    # zfsutils-linux recommends zfs-dkms, which the installer installs with it, so either one means ZFS
-    names = [name for name in ("zfs-dkms", "zfsutils-linux") if name in packages]
+    packages = [debian_package(word) for word in preseed.get("pkgsel/include", "").split()]
+    late = preseed.commands("preseed/late_command") or []
+    # Iterate over late_command's simple commands; add what apt-get, apt or aptitude installs (in-target or not)
+    for command in late:
+        # Determine if the command is compound
+        if command.kind != "simple":
+            continue
+        base, arguments = command_name(command.words)
+        # Determine if the command installs packages
+        if base in ("apt-get", "apt", "aptitude") and "install" in arguments:
+            packages += [debian_package(word) for word in arguments if not word.startswith("-") and word != "install"]
+    # The kernel command line overrides modprobe.d; iterate over the settings' raw lines
+    for line in preseed.raw:
+        # Iterate over the zfs.zfs_arc_max values on lines that aren't comments
+        for value in [] if line.startswith("#") else re.findall(r"\bzfs\.zfs_arc_max=([^\s'\";]*)", line):
+            # Determine if the value isn't a cap OpenZFS honours
+            if not arc_ok(value):
+                failures.append(f"zfs: the kernel command line sets zfs.zfs_arc_max={value}, which overrides modprobe.d and isn't a cap of at least 64 MiB")
+    names = [name for name in ZFS_PACKAGES if name in packages]
     # Determine if the preseed doesn't install ZFS
     if not names:
         return
@@ -1582,7 +1614,17 @@ def check_zfs(preseed, failures):
     # Determine if the contrib component, where ZFS lives, isn't turned on
     if preseed.get("apt-setup/contrib") != "true":
         failures.append(f"zfs: pkgsel/include has {name}, which is in contrib, but apt-setup/contrib is {preseed.get('apt-setup/contrib')!r}, not 'true'")
-    written, _used = echo_writes(preseed.commands("preseed/late_command") or [])
+    written, used = echo_writes(late)
+    # Iterate over the command settings; only the echo writes the checks read may change modprobe.d
+    for question in COMMAND_SETTINGS:
+        commands = preseed.commands(question) or []
+        # Iterate over the commands and their redirections
+        for index, command in enumerate(commands):
+            targets = [(number, normalise(target.text)) for number, (_operator, target) in enumerate(command.redirects)]
+            # Determine if a redirection writes modprobe.d in a form the checks don't read
+            if any("modprobe.d" in path and not (question == "preseed/late_command" and (index, number) in used) for number, path in targets) \
+                    or (command.kind == "simple" and any("modprobe.d" in normalise(word) for word in command.words)):
+                failures.append(f"zfs: {question} runs '{shorten(command.words) if command.words else command.kind}' on modprobe.d; only the top-level echo writes the checks read may change it")
     # modprobe reads its folder's files in name order, and the last zfs_arc_max it passes wins
     folder = "/target/etc/modprobe.d/"
     paths = sorted((path for path in written if path.startswith(folder) and path.endswith(".conf")), key=os.path.basename)
@@ -1596,8 +1638,8 @@ def check_zfs(preseed, failures):
     lines = written.get("/target/etc/modprobe.d/zfs.conf", [])
     # Determine if zfs.conf doesn't cap the ARC, or a later line or file leaves it uncapped
     if not any(re.match(r"^options\s+zfs\s+(.*\s)?zfs_arc_max=[1-9][0-9]*(\s|$)", line.strip()) for line in lines) \
-            or not re.match(r"^[1-9][0-9]*$", arc or ""):
-        failures.append(f"zfs: late_command doesn't echo 'options zfs zfs_arc_max=<bytes>' into /target/etc/modprobe.d/zfs.conf as the last value read (got {arc!r}), so the ARC would take half of the RAM")
+            or not arc_ok(arc):
+        failures.append(f"zfs: late_command doesn't echo 'options zfs zfs_arc_max=<bytes>' (at least 64 MiB) into /target/etc/modprobe.d/zfs.conf as the last value read (got {arc!r}), so the ARC would take half of the RAM")
 
 
 def check_syntax(preseed, failures):
