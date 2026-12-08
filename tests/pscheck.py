@@ -69,6 +69,8 @@ REQUIREMENTS = {
         "netcfg/get_netmask": "255.255.255.0",
         "netcfg/get_gateway": "172.16.1.1",
         "netcfg/get_nameservers": "1.1.1.1",
+        "netcfg/get_hostname": "ozo-lab-debian13",
+        "netcfg/hostname": "ozo-lab-debian13",
         "partman-auto/disk": "/dev/sda",
         "grub-installer/bootdev": "/dev/sda",
     },
@@ -1020,6 +1022,18 @@ def check_network(preseed, failures):
         # Iterate over the values; the boot line must carry them too
         for key, value in values.items():
             wanted["netcfg/" + key] = value
+    forced = preseed.get("netcfg/hostname")
+    # Determine if the file forces a host name; the installer asks for it before it fetches the file
+    if forced:
+        # Host name forced; the boot line, netcfg/get_hostname and the header must all agree
+        wanted["netcfg/hostname"] = forced
+        # Determine if netcfg/get_hostname names another host
+        if preseed.get("netcfg/get_hostname") not in (None, forced):
+            failures.append(f"network: netcfg/get_hostname is '{preseed.get('netcfg/get_hostname')}' but netcfg/hostname forces '{forced}'")
+        shown = preseed.header_field("Hostname")
+        # Determine if the header shows another host name
+        if shown is None or shown.split()[0:1] != [forced]:
+            failures.append(f"network: header Hostname is '{shown}' but netcfg/hostname is '{forced}'")
     lines = boot_lines(preseed)
     # Determine if the header gives no boot line
     if not lines:

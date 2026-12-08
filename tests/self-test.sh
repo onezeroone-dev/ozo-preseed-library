@@ -13,9 +13,10 @@
 # Cases: a green baseline; each missing tool (exit 2); an empty folder; a
 # python3 that fails to extract or fails silently (x03, x04); one broken
 # copy per check and per branch, including changes made consistently
-# everywhere (r01-r05), renamed copies of the lab file (r06-r08) and shell
+# everywhere (r01-r05), renamed copies of the lab file (r06-r08), the host
+# name (r09-r13) and shell
 # the checks can't follow (sh01-sh10); ZFS from contrib (z01-z05); copies
-# that must still pass (p01-p12); and the discovery cases (f01-f03).
+# that must still pass (p01-p13); and the discovery cases (f01-f03).
 #
 # Requirements: the same as run-tests.sh. Run from the repo root, inside the
 # WSL distro Debian or any Debian host:
@@ -752,6 +753,27 @@ sub "# Preseed for the OZO Linux Lab Debian VM" "# Preseed for a Debian VM"
 sub_all "preseed/ozo-linux-lab-debian-13-vm.cfg" "preseed/other.cfg"
 expect 0 "SUMMARY: all checks passed for 1 preseed(s)."
 
+# Host name (D10): pinned, forced with netcfg/hostname, and on the boot line, because the installer asks for it before it fetches the file
+new_case r09-hostname-everywhere "$LAB"
+sub_all "ozo-lab-debian13" "ozo-lab-other"
+expect 1 "requirements: netcfg/hostname is 'ozo-lab-other', expected 'ozo-lab-debian13'" "requirements: netcfg/get_hostname is 'ozo-lab-other', expected 'ozo-lab-debian13'"
+new_case r10-hostname-not-on-boot-line "$LAB"
+sub_all " netcfg/hostname=ozo-lab-debian13" ""
+expect 1 "network: boot line has netcfg/hostname=None before '---', expected 'ozo-lab-debian13'"
+new_case r11-hostname-not-forced "$LAB"
+sub "d-i netcfg/hostname string ozo-lab-debian13\n" ""
+expect 1 "requirements: netcfg/hostname is None, expected 'ozo-lab-debian13'"
+new_case r12-get-hostname-differs "$LAB"
+sub "d-i netcfg/get_hostname string ozo-lab-debian13" "d-i netcfg/get_hostname string debian"
+expect 1 "network: netcfg/get_hostname is 'debian' but netcfg/hostname forces 'ozo-lab-debian13'"
+new_case r13-header-hostname-differs "$LAB"
+sub "# Hostname    : ozo-lab-debian13" "# Hostname    : debian"
+expect 1 "network: header Hostname is 'debian (no domain)' but netcfg/hostname is 'ozo-lab-debian13'"
+new_case p13-forced-hostname-not-a-lab-file "$LAB" other.cfg
+sub "# Preseed for the OZO Linux Lab Debian VM" "# Preseed for a Debian VM"
+sub_all "preseed/ozo-linux-lab-debian-13-vm.cfg" "preseed/other.cfg"
+sub_all "ozo-lab-debian13" "web01"
+expect 0 "SUMMARY: all checks passed for 1 preseed(s)."
 # ZFS from contrib with DKMS (lab improvements plan): kernel headers, the contrib component and the ARC cap
 new_case z01-zfs-no-headers "$LAB"
 sub " linux-headers-amd64 zfs-dkms" " zfs-dkms"
