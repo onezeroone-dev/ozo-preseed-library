@@ -85,6 +85,9 @@ The VM uses Cloudflare's public resolver (1.1.1.1) for DNS. To use another resol
   - **Test tools:** `git`, `rsync`, `acl`, `attr`, `shellcheck`, `bats` with the `bats-support`, `bats-assert` and `bats-file` helper libraries (Debian's packages, in `/usr/lib/bats`), and `rdiff-backup`.
   - **MariaDB:** `mariadb-server` and `mariadb-client`, with Debian's default settings: enabled, listening on 127.0.0.1 only, and root logging in through the local socket, with no database password.
   - **OpenZFS:** `zfs-dkms` and `zfsutils-linux` from `contrib`, built with Dynamic Kernel Module Support (DKMS) against `linux-headers-amd64`. The ARC (ZFS's memory cache) is capped at 512 MiB in `/etc/modprobe.d/zfs.conf`, and Debian's `zfs-load-module.service` loads the module at boot.
+
+    OpenZFS is licensed under the Common Development and Distribution License (CDDL), and the Linux kernel under the GNU General Public License, version 2. The two licences are generally considered incompatible within one binary, so the installed VM builds or installs the ZFS module separately. Before you share a disk image or export of an installed lab VM, check what these licences require.
+
   - **Debian packaging tools:** `devscripts`, `debhelper`, `lintian`, `piuparts`, `mmdebstrap`, `qemu-user-static` (to run arm64 and other foreign binaries) and `podman`.
 - Sets up the firewall (`firewalld`) to allow SSH only.
 - Turns on automatic updates (see [Automatic updates](#automatic-updates)).
@@ -208,12 +211,12 @@ Together, these checks mean every preseed must meet these rules:
 - **SSH and APT configuration.** Nothing touches `/etc/ssh` or `/etc/apt/apt.conf.d` (with or without `/target`) except top-level, unconditional `echo` writes (`echo '...' > file` or `{ echo ...; } > file`) to an SSH drop-in, `/etc/ssh/sshd_config.d/<name>.conf`, or to a file in `/etc/apt/apt.conf.d`; `mkdir -p` of `sshd_config.d`; and a `chmod` of those files that doesn't make them group- or world-writable. These `echo` writes are the only file contents the checks read. Nothing may write `/etc/apt/apt.conf`. Paths are normalised (`//` and `/./`) before they're checked.
 - **SSH by key only.** Wherever the `openssh-server` questions are preseeded, they're set to keys only. When an SSH server is installed, `preseed/late_command` writes an SSH drop-in that sets `PermitRootLogin prohibit-password` (or its old name `without-password`, or `no`), `PasswordAuthentication no` and `KbdInteractiveAuthentication no`. `ChallengeResponseAuthentication` counts as `KbdInteractiveAuthentication`, and as in sshd, the first value set wins. `Match` and `Include` fail.
 - **Automatic updates.** `unattended-upgrades` is installed and not turned off. An APT file written by `preseed/late_command`, named `52` or later so it's read after the package's own files, sets `APT::Periodic::Update-Package-Lists` and `APT::Periodic::Unattended-Upgrade` to `"1"` and `Unattended-Upgrade::Automatic-Reboot` to `"false"` (or `"0"`). Its `Origins-Pattern` entries cover the release and its `-security` and `-updates` suites, using only `origin=Debian`, `codename=` and, optionally, the matching `label=`. Keys are compared without regard to case. Keys the checks don't know, such as `Unattended-Upgrade::Package-Blacklist` and `APT::Periodic::Enable` (either can quietly stop updates), and lines in any other form fail. An `Automatic-Reboot` set to anything but `false` or `0`, anywhere, counts as turning automatic reboots on. No command may name `unattended-upgrades` or the `apt-daily` units (for example `systemctl disable` or `mask`, or `apt-get purge`).
-- **OpenZFS with DKMS.** When `pkgsel/include` has `zfs-dkms`, it also has `linux-headers-amd64`, `apt-setup/contrib` is `true`, and `preseed/late_command` writes `options zfs zfs_arc_max=` with a number above 0 to `/target/etc/modprobe.d/zfs.conf` with `echo`.
+- **OpenZFS with DKMS.** When `pkgsel/include` has `zfs-dkms` or `zfsutils-linux` (which recommends `zfs-dkms`, so the installer installs both), it also has `linux-headers-amd64`, `apt-setup/contrib` is `true`, and `preseed/late_command` writes `options zfs zfs_arc_max=` with a number above 0 to `/target/etc/modprobe.d/zfs.conf` with `echo`. That cap must also be the last value read: the checks read the `echo`-written `/target/etc/modprobe.d/*.conf` files in file-name order, as modprobe does, and the last `zfs_arc_max` wins, so a later `zfs_arc_max=0`, appended to `zfs.conf` or in a later file, fails.
 - **Firewall commands that work during the install.** No command runs `firewall-cmd` (the firewall service isn't running yet) or `firewall-offline-cmd --permanent` (there is no such option), and `firewall-offline-cmd` runs only through `in-target`.
 
 ### The self-test
 
-When the suite tests the repository (with no folder argument), it then runs a self-test, `tests/self-test.sh`, with 193 cases. The self-test proves the checks still catch the bugs they're meant to catch: it copies the real preseed into a temporary folder, breaks each copy in one known way, and confirms the suite fails it with the expected message. Nothing broken is ever saved in the repository. It's skipped when you test another folder. To run it on its own, from the repository root:
+When the suite tests the repository (with no folder argument), it then runs a self-test, `tests/self-test.sh`, with 196 cases. The self-test proves the checks still catch the bugs they're meant to catch: it copies the real preseed into a temporary folder, breaks each copy in one known way, and confirms the suite fails it with the expected message. Nothing broken is ever saved in the repository. It's skipped when you test another folder. To run it on its own, from the repository root:
 
 ```sh
 sh tests/self-test.sh
@@ -233,11 +236,14 @@ The checks are heuristics against honest mistakes. They aren't a full shell pars
 - SSH settings outside the `preseed/late_command` drop-ins, or APT settings outside its files (such as the package's own `50unattended-upgrades`); no SSH drop-in is required when no SSH server is installed, and the list of allowed APT keys is a judgement call;
 - SSH options set through `SSHD_OPTS` in `/etc/default/ssh`, or an `openssh-server` installed from `preseed/late_command`, which skips the SSH checks;
 - a disk guard command whose "not found" message is hidden with `2>/dev/null`;
-- a disk guard that sets its own `PATH` (`PATH=...`) or runs `command -p`, either of which can reach commands outside the sandbox's minimal `PATH`.
+- a disk guard that sets its own `PATH` (`PATH=...`) or runs `command -p`, either of which can reach commands outside the sandbox's minimal `PATH`;
+- a change to `/target/etc/modprobe.d/zfs.conf` made by anything other than `echo`, such as `rm` or `sed -i`, which the ARC cap check doesn't see.
 
 Also:
 
 - The pinned requirements cover the network, the target disk and the boot loader's disk, but not the 36 GiB minimum.
+- The header's Hostname, IP, GATEWAY, SUBNET MASK and NAMESERVER fields are compared by their first word only, so a Hostname field of `ozo-lab-debian13 (no domain)` passes.
+- There's no MariaDB check, unlike in the OZO Kickstart Library. Debian's packaged default listens on 127.0.0.1 only, but a file added to `/etc/mysql/mariadb.conf.d/` (such as a `99-*.cnf`) that opens MariaDB to every address isn't caught.
 - The disk guard is tested with `dash`, not with the installer's BusyBox `ash`.
 - The suite runs each disk guard in a sandbox built to catch mistakes, not to contain hostile code, so test only files you'd be willing to run.
 - The settings parser was written to match the installer's parser, but hasn't been compared against it by running both.
