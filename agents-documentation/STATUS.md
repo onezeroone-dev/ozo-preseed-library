@@ -1,24 +1,22 @@
 # Status: resume here
 
-Last handoff: 2026-12-08
+Last handoff: 2026-12-09
 
 The library has one preseed, `ozo-linux-lab-debian-13-vm.cfg`, for the OZO
 Linux Lab's Debian 13 VM `OZO Linux Lab Debian` (static 172.16.1.4/24,
-disk guard on `sda`, keys-only root SSH, automatic updates with no reboot).
-
-The **lab improvements** (D9-D12) were **merged to `main` on 2026-12-09**
-(PR #2, `819373f`, no release), with a new `SECURITY.md`. The preseed turns on `contrib`,
-installs the test tooling, MariaDB (Debian's localhost default), ZFS with
-DKMS and headers (ARC 512 MiB) and the Debian packaging tools, and sets the
-host name `ozo-lab-debian13`, which must also be on the GRUB line
-(`netcfg/hostname=ozo-lab-debian13`; README Usage). PaulBlart found nothing
-to fix; Lawra passed the README (GPL-2.0-only wording, D11). Contesta's
-final official run: **Green and sound, OK to merge**:
-`pwsh tests/run-tests.ps1` exit 0, self-test 203/203, 97 s. Her mutants
-are in [KNOWLEDGE.md](KNOWLEDGE.md).
+disk guard on `sda`, keys-only root SSH, automatic updates with no reboot,
+test tooling, MariaDB, ZFS, host name `ozo-lab-debian13`). The public
+library now holds lab and example preseeds only (D14): a production
+preseed (the R210 II, started here on 2026-12-09) moved to the private
+repo ozo-customize-linux-isos before it was ever committed. What stayed
+from that work are checker improvements for the lab file: a numeric
+`guided_size` must fit the LVs, a guard that reads a second disk must stop
+for a big one, and the `/sys` test sandbox fails closed for plain paths.
 
 Test command (PowerShell, repo root): `pwsh tests/run-tests.ps1` (needs WSL
-`Debian`).
+`Debian`). Contesta's official rerun on 2026-12-09: **green and sound**,
+exit 0, self-test 218/218. Linny then fixed her two weak cases (p17, l04):
+exit 0, 218/218. Mutants in [KNOWLEDGE.md](KNOWLEDGE.md).
 
 ## Blocker
 
@@ -45,6 +43,19 @@ None.
    run-time command name and the exact one-sector boundary; `tests/run-tests.sh`
    still runs ShellCheck on `preseed/include_command` (README explains it).
    P33 (`in-target sh -c 'apt-get install ...'`) is a documented limit.
+4. **Lab preseed LVM bug, very likely (found 2026-12-09, Linny).**
+   `ozo-linux-lab-debian-13-vm.cfg` uses `partman-auto-lvm/guided_size max`
+   with swap as the last LV. partman then gives the last LV every free
+   extent (see the Orchestrator's `claude/knowledge/linux-pitfalls.md`,
+   "Installers"), so swap is probably about 10 GB and the VG has 0 free,
+   not 4 GB swap and "about 6 GB free" as the header and KNOWLEDGE.md
+   ("Disk layout") claim. Check `vgs` and `lvs` on `ozo-lab-debian13`
+   first; if confirmed, set a numeric `guided_size`, add a `REQUIREMENTS`
+   pin and a self-test case (the checker's `check_lvm_size` now catches a
+   too-small number, not `max`), and correct
+   the docs. Ties in with step 2's "about 6 GB left free in the VG" check.
+   Parity: check ozo-kickstart-library for an equivalent issue (probably
+   none; Anaconda's `logvol` sizes are fixed).
 
 ## Done but unverified
 

@@ -25,7 +25,11 @@
 #              (r01-r05), renamed copies of the lab file (r06-r08) and the
 #              host name (r09-r13)
 #   w01-w43    the password expiry and other ways to set a password
-#   d01-d19    the target disk and the disk guard
+#   d01-d25    the target disk and the disk guard (d20-d21: a guard that
+#              also checks a second disk; d22-d25: ways to reach the real
+#              /sys, refused)
+#   l01-l04    a guided_size smaller than the logical volumes, or one the
+#              checks can't read
 #   ssh01-ssh18  SSH by key only
 #   u01-u22    automatic updates
 #   fw01-fw04  firewall commands
@@ -34,7 +38,7 @@
 #              late_command or with an architecture): headers, contrib, the
 #              ARC cap as the last value read and at least 64 MiB, not set on
 #              the kernel line, and modprobe.d changed only by the echo writes
-#   p01-p13    copies that must still pass
+#   p01-p18    copies that must still pass
 #   f01-f03    discovery: an upper-case extension, a symbolic link, a subfolder
 #
 # Requirements: the same as run-tests.sh. Run from the repo root, inside the
@@ -164,7 +168,7 @@ expect() {
 # Print the heading
 echo "== self-test of tests/run-tests.sh"
 
-# Baseline: the real preseed passes
+# Baseline: the real preseeds pass
 new_case baseline "$LAB"
 expect 0 "SUMMARY: all checks passed for 1 preseed(s)."
 
@@ -591,6 +595,30 @@ expect 1 "disk: preseed/early_command runs debconf-set or debconf-set-selections
 new_case d19-debconf-set-quoted "$LAB"
 sub "    size=\$(cat" "    debconf-set \"partman-auto/disk\" /dev/sdb; \\\n    size=\$(cat"
 expect 1 "disk: partman/early_command runs debconf-set or debconf-set-selections and names partman-auto/disk"
+# A guard that also reads /dev/sdb must stop for a second big disk, and only for one
+new_case d20-guard-ignores-second-disk "$LAB"
+sub "    fi\n\n### Packages" "    fi; \\\n    twin=\$(cat /sys/block/sdb/size 2>/dev/null) || twin=0; \\\n    if test \"\$twin\" -ge 99999999999 2>/dev/null; then \\\n        while sleep 3600; do :; done; \\\n        exit 1; \\\n    fi\n\n### Packages"
+expect 1 "disk: the guard in partman/early_command doesn't stop for a 36 GiB /dev/sda and a 36 GiB /dev/sdb"
+new_case d21-guard-stops-small-second-disk "$LAB"
+sub "    fi\n\n### Packages" "    fi; \\\n    twin=\$(cat /sys/block/sdb/size 2>/dev/null) || twin=0; \\\n    if test \"\$twin\" -ge 1 2>/dev/null; then \\\n        while sleep 3600; do :; done; \\\n        exit 1; \\\n    fi\n\n### Packages"
+expect 1 "disk: the guard in partman/early_command stops for a 36 GiB /dev/sda and a 10 GiB /dev/sdb"
+new_case p14-guard-checks-second-disk "$LAB"
+sub "    fi\n\n### Packages" "    fi; \\\n    twin=\$(cat /sys/block/sdb/size 2>/dev/null) || twin=0; \\\n    if test \"\$twin\" -ge 75497472 2>/dev/null; then \\\n        while sleep 3600; do :; done; \\\n        exit 1; \\\n    fi\n\n### Packages"
+expect 0 "SUMMARY: all checks passed for 1 preseed(s)."
+# guided_size: a number must be at least the logical volumes' total, and readable
+new_case l01-guided-size-too-small "$LAB"
+sub "guided_size string max" "guided_size string 30 GB"
+expect 1 "lvm: partman-auto-lvm/guided_size is 30 GB but the recipe's logical volumes need 35000 MB"
+new_case l02-volume-grows-past-size "$LAB"
+sub "guided_size string max" "guided_size string 36 GB"
+sub "4000 4000 4000 linux-swap" "5001 5001 5001 linux-swap"
+expect 1 "lvm: partman-auto-lvm/guided_size is 36 GB but the recipe's logical volumes need 36001 MB"
+new_case l03-guided-size-unreadable "$LAB"
+sub "guided_size string max" "guided_size string 40 GiB"
+expect 1 "lvm: partman-auto-lvm/guided_size is '40 GiB', which the checks can't read"
+new_case p15-guided-size-fits "$LAB"
+sub "guided_size string max" "guided_size string 36 GB"
+expect 0 "SUMMARY: all checks passed for 1 preseed(s)."
 
 # SSH
 new_case ssh01-password-yes "$LAB"
@@ -845,6 +873,33 @@ expect 1 "zfs: preseed/late_command runs 'rm -f /target/etc/modprobe.d/zfs.conf'
 new_case p12-no-zfs "$LAB"
 sub " linux-headers-amd64 zfs-dkms zfsutils-linux" ""
 sub "        echo 'options zfs zfs_arc_max=536870912'; \\\n" ""
+expect 0 "SUMMARY: all checks passed for 1 preseed(s)."
+# The guard may reach /sys only through literal absolute /sys/ paths, which the test redirects to its fake /sys
+new_case d22-guard-cd "$LAB"
+sub "    size=\$(cat /sys/block/sda/size" "    cd /sys || exit 1; size=\$(cat /sys/block/sda/size"
+expect 1 "disk: the guard in partman/early_command changes directory with 'cd'"
+new_case d23-guard-bare-sys "$LAB"
+sub "    size=\$(cat /sys/block/sda/size" "    d=/sys; test -d \"\$d\"; size=\$(cat /sys/block/sda/size"
+expect 1 "disk: the guard in partman/early_command names sys other than in a literal absolute /sys/ path"
+new_case d24-guard-dot-sys "$LAB"
+sub "    size=\$(cat /sys/block/sda/size" "    cat /./sys/block/sdb/size >/dev/null 2>&1; size=\$(cat /sys/block/sda/size"
+expect 1 "disk: the guard in partman/early_command names sys other than in a literal absolute /sys/ path"
+new_case d25-guard-relative-sys "$LAB"
+sub "    size=\$(cat /sys/block/sda/size" "    cat sys/block/sdb/size >/dev/null 2>&1; size=\$(cat /sys/block/sda/size"
+expect 1 "disk: the guard in partman/early_command names sys other than in a literal absolute /sys/ path"
+# guided_size: exactly the logical volumes' total fits, units are read (TB, kB), and it doesn't matter without LVM
+new_case p16-guided-size-equal "$LAB"
+sub "guided_size string max" "guided_size string 35 GB"
+expect 0 "SUMMARY: all checks passed for 1 preseed(s)."
+new_case p17-guided-size-terabytes "$LAB"
+sub "guided_size string max" "guided_size string 0.035 TB"
+expect 0 "SUMMARY: all checks passed for 1 preseed(s)."
+new_case l04-guided-size-kilobytes "$LAB"
+sub "guided_size string max" "guided_size string 34999999 kB"
+expect 1 "lvm: partman-auto-lvm/guided_size is 34999999 kB but the recipe's logical volumes need 35000 MB"
+new_case p18-guided-size-without-lvm "$LAB"
+sub "partman-auto/method string lvm" "partman-auto/method string regular"
+sub "guided_size string max" "guided_size string 1 GB"
 expect 0 "SUMMARY: all checks passed for 1 preseed(s)."
 # Discovery: upper-case extension, symbolic link and subfolder
 new_case f01-uppercase-extension "$LAB" x.CFG
