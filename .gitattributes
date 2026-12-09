@@ -2,3 +2,11 @@
 tests/** text eol=lf
 # Preseeds are served to the Debian installer; keep LF line endings everywhere
 *.cfg text eol=lf
+
+# Leave development and agent files out of GitHub's release archives (git archive)
+agents-documentation/ export-ignore
+Tests/ export-ignore
+tests/ export-ignore
+CLAUDE.md export-ignore
+.gitignore export-ignore
+.gitattributes export-ignore

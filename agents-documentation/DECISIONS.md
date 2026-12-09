@@ -28,6 +28,8 @@ Append-only. Newest at the bottom.
 
 ## D5: Copyright line with the human's legal name (2026-12-05)
 
+_The rejected "GPL-2.0-only wording" alternative is adopted by D11 (2026-12-08)._
+
 - **Decision:** `Copyright (C) 2026 Andy Lievertz` sits beside the licence statement in README. The licence wording stays "version 2 (GPL-2.0)", with no "only" and no SPDX headers.
 - **Alternatives:** "One Zero One" (the placeholder); the legal name plus the brand; "GPL-2.0-only" wording (Lawra's suggestion).
 - **Why:** Decided by the human: "One Zero One" isn't a legal entity. The global rule (Orchestrator `claude/CLAUDE.md`, "Copyright notices") now requires the line and sets the year range.
@@ -45,3 +47,44 @@ Append-only. Newest at the bottom.
 - **Alternatives:** Keep hardening after each audit round.
 - **Why:** The consultant's judgement after Contesta's third round: it's an arms race a heuristic checker can't win. The human accepted the bounded final round.
 - **Revisit if:** The library takes files from contributors who aren't trusted.
+
+## D8: Don't bake Linny's SSH key into the lab preseed (2026-12-05)
+
+- **Decision:** `ozo-linux-lab-debian-13-vm.cfg` installs no SSH key for root. After each install, Linny's lab-VM key is added by hand (`~/Git/Orchestrator/claude/labs/ozo-linux-lab.md`, "Putting the key on a lab VM").
+- **Alternatives:** install `linny-lab-vms_ed25519.pub` for root from the preseed, so a rebuilt VM trusts Linny from first boot (the consultant's suggestion).
+- **Why:** Decided by the human. The OZO Linux Lab is meant to be useful to other people too, and giving Linny keys is a One Zero One arrangement just for the human, the consultant and Linny.
+- **Revisit if:** the lab files gain a way to add operator-supplied keys that others can use too.
+
+## D9: Lab improvements plan approved (2026-12-08)
+
+- **Decision (the human, 2026-12-08):** approve
+  [plans/ozo-preseed-library-lab-improvements-plan-1.md](plans/ozo-preseed-library-lab-improvements-plan-1.md): move the general parts of the lab
+  toolchain into `ozo-linux-lab-debian-13-vm.cfg`. Linny may revise the plan first, using the
+  evidence from his 2026-12-08 hand restore of the rebuilt lab VMs (the
+  human had reinstalled both from the unchanged cfg files).
+- **Still applies:** the plan's scope rule (general only; no agent or
+  personal keys, no inter-VM keys, no One Zero One repos or packages), and
+  the change reaches `main` only through merge-release without a release,
+  after a test install.
+- **Why:** the 2026-12-08 rebuild showed how much hand work a rebuild costs.
+
+## D10: Answers to the lab plan's open questions (2026-12-08)
+
+- **Decision (the human, 2026-12-08):** keep the bats helpers fetched from
+  GitHub at pinned tags (kickstart Q1); keep podman (kickstart Q3); **set
+  the host names in the lab cfg files**, `ozo-lab-alma10` and
+  `ozo-lab-debian13` (kickstart Q2, preseed Q2); **add the optional Debian
+  packaging tools** to the Debian lab VM now (preseed Q1).
+- **Why:** the lab doc and SSH aliases rely on the names, so a rebuild
+  should need no hand step; the packaging tools prepare for future `.deb`
+  work. The kickstart already carries the RPM tools, so parity holds (D6).
+
+## D11: Licence wording "version 2 only (GPL-2.0-only)" (2026-12-08)
+
+- **Decision:** the README states "GNU General Public License, version 2 only (GPL-2.0-only)". Supersedes the wording in D1 and the rejected alternative in D5.
+- **Why:** the global rule (Orchestrator `claude/CLAUDE.md`, "Copyright notices", recorded after D5) sets this wording for every OZO project. The licence is unchanged: GPLv2 section 9 already made "version 2" mean version 2 only (Lawra, 2026-12-08).
+
+## D12: Stricter ZFS checks (2026-12-08)
+
+- **Decision:** `check_zfs` also triggers on `zfsutils-linux` and on apt installs in `late_command` (with or without `in-target`, with `:arch` or `=version`); the ARC cap is the last value across echo-written `/target/etc/modprobe.d/*.conf` in name order, at least 64 MiB, and not lowered on the kernel line; anything else that changes modprobe.d fails closed.
+- **Why:** Contesta's mutants P2, P3, P16, P18, P19, P22, P23, P29; each rule has self-test cases the old checker misses. PaulBlart found nothing to fix in the preseed (Debian's signed archive).

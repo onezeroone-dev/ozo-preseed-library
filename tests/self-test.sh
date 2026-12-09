@@ -10,12 +10,32 @@
 # because the preseed changed) stops the self-test with exit 2, so a case
 # can't pass by testing an unbroken file.
 #
-# Cases: a green baseline; each missing tool (exit 2); an empty folder; a
-# python3 that fails to extract or fails silently (x03, x04); one broken
-# copy per check and per branch, including changes made consistently
-# everywhere (r01-r05), renamed copies of the lab file (r06-r08) and shell
-# the checks can't follow (sh01-sh10); copies that must still pass (p01-p11);
-# and the discovery cases (f01-f03).
+# Cases, by family (one broken copy per check and per branch):
+#   baseline   a green run of the real preseed
+#   x01-x04    each missing tool (exit 2), an empty folder, and a python3
+#              that fails to extract or fails silently
+#   s01-s09    the installer's own parser: comments, backslashes, globs,
+#              CRLF and duplicates
+#   c01        a setting with an unknown type
+#   k01-k02    ShellCheck findings
+#   v01-v05    the header's release and mirror/suite
+#   h01-h04    HTTPS only
+#   n01-n15    the header URL, the boot line and the static network
+#   r01-r13    the pinned requirements: changes made consistently everywhere
+#              (r01-r05), renamed copies of the lab file (r06-r08) and the
+#              host name (r09-r13)
+#   w01-w43    the password expiry and other ways to set a password
+#   d01-d19    the target disk and the disk guard
+#   ssh01-ssh18  SSH by key only
+#   u01-u22    automatic updates
+#   fw01-fw04  firewall commands
+#   sh01-sh10  shell the checks can't follow, and unchecked files
+#   z01-z15    OpenZFS from contrib with DKMS (or zfsutils-linux, also from
+#              late_command or with an architecture): headers, contrib, the
+#              ARC cap as the last value read and at least 64 MiB, not set on
+#              the kernel line, and modprobe.d changed only by the echo writes
+#   p01-p13    copies that must still pass
+#   f01-f03    discovery: an upper-case extension, a symbolic link, a subfolder
 #
 # Requirements: the same as run-tests.sh. Run from the repo root, inside the
 # WSL distro Debian or any Debian host:
@@ -752,6 +772,80 @@ sub "# Preseed for the OZO Linux Lab Debian VM" "# Preseed for a Debian VM"
 sub_all "preseed/ozo-linux-lab-debian-13-vm.cfg" "preseed/other.cfg"
 expect 0 "SUMMARY: all checks passed for 1 preseed(s)."
 
+# Host name (D10): pinned, forced with netcfg/hostname, and on the boot line, because the installer asks for it before it fetches the file
+new_case r09-hostname-everywhere "$LAB"
+sub_all "ozo-lab-debian13" "ozo-lab-other"
+expect 1 "requirements: netcfg/hostname is 'ozo-lab-other', expected 'ozo-lab-debian13'" "requirements: netcfg/get_hostname is 'ozo-lab-other', expected 'ozo-lab-debian13'"
+new_case r10-hostname-not-on-boot-line "$LAB"
+sub_all " netcfg/hostname=ozo-lab-debian13" ""
+expect 1 "network: boot line has netcfg/hostname=None before '---', expected 'ozo-lab-debian13'"
+new_case r11-hostname-not-forced "$LAB"
+sub "d-i netcfg/hostname string ozo-lab-debian13\n" ""
+expect 1 "requirements: netcfg/hostname is None, expected 'ozo-lab-debian13'"
+new_case r12-get-hostname-differs "$LAB"
+sub "d-i netcfg/get_hostname string ozo-lab-debian13" "d-i netcfg/get_hostname string debian"
+expect 1 "network: netcfg/get_hostname is 'debian' but netcfg/hostname forces 'ozo-lab-debian13'"
+new_case r13-header-hostname-differs "$LAB"
+sub "# Hostname    : ozo-lab-debian13" "# Hostname    : debian"
+expect 1 "network: header Hostname is 'debian (no domain)' but netcfg/hostname is 'ozo-lab-debian13'"
+new_case p13-forced-hostname-not-a-lab-file "$LAB" other.cfg
+sub "# Preseed for the OZO Linux Lab Debian VM" "# Preseed for a Debian VM"
+sub_all "preseed/ozo-linux-lab-debian-13-vm.cfg" "preseed/other.cfg"
+sub_all "ozo-lab-debian13" "web01"
+expect 0 "SUMMARY: all checks passed for 1 preseed(s)."
+# ZFS from contrib with DKMS (lab improvements plan): kernel headers, the contrib component and the ARC cap
+new_case z01-zfs-no-headers "$LAB"
+sub " linux-headers-amd64 zfs-dkms" " zfs-dkms"
+expect 1 "zfs: pkgsel/include has zfs-dkms but not linux-headers-amd64"
+new_case z02-zfs-no-contrib "$LAB"
+sub "d-i apt-setup/contrib boolean true" "d-i apt-setup/contrib boolean false"
+expect 1 "zfs: pkgsel/include has zfs-dkms, which is in contrib, but apt-setup/contrib is 'false'"
+new_case z03-zfs-no-arc-cap "$LAB"
+sub "        echo 'options zfs zfs_arc_max=536870912'; \\\n" ""
+expect 1 "zfs: late_command doesn't echo 'options zfs zfs_arc_max=<bytes>'"
+new_case z04-zfs-arc-zero "$LAB"
+sub "zfs_arc_max=536870912" "zfs_arc_max=0"
+expect 1 "zfs: late_command doesn't echo 'options zfs zfs_arc_max=<bytes>'"
+new_case z05-zfs-cap-in-other-file "$LAB"
+sub "} > /target/etc/modprobe.d/zfs.conf" "} > /target/etc/modprobe.d/other.conf"
+expect 1 "zfs: late_command doesn't echo 'options zfs zfs_arc_max=<bytes>'"
+new_case z06-zfsutils-only-no-headers "$LAB"
+sub " linux-headers-amd64 zfs-dkms zfsutils-linux" " zfsutils-linux"
+expect 1 "zfs: pkgsel/include has zfsutils-linux but not linux-headers-amd64"
+new_case z07-zfs-arc-zero-appended "$LAB"
+sub "    } > /target/etc/modprobe.d/zfs.conf; \\\n" "    } > /target/etc/modprobe.d/zfs.conf; \\\n    echo 'options zfs zfs_arc_max=0' >> /target/etc/modprobe.d/zfs.conf; \\\n"
+expect 1 "zfs: late_command doesn't echo 'options zfs zfs_arc_max=<bytes>'" "(got '0')"
+new_case z08-zfs-arc-zero-later-file "$LAB"
+sub "    } > /target/etc/modprobe.d/zfs.conf; \\\n" "    } > /target/etc/modprobe.d/zfs.conf; \\\n    echo 'options zfs zfs_arc_max=0' > /target/etc/modprobe.d/zz-other.conf; \\\n"
+expect 1 "zfs: late_command doesn't echo 'options zfs zfs_arc_max=<bytes>'" "(got '0')"
+# ZFS gaps from Contesta's rerun: installs in late_command or with an architecture, the ARC floor,
+# the kernel command line, and modprobe.d changed outside the echo writes (P16, P18, P19, P22, P23, P29)
+new_case z09-zfs-late-apt-get-no-headers "$LAB"
+sub " linux-headers-amd64 zfs-dkms zfsutils-linux" ""
+sub "    in-target update-initramfs -u; \\\n" "    in-target apt-get -y install zfsutils-linux; \\\n    in-target update-initramfs -u; \\\n"
+expect 1 "zfs: pkgsel/include has zfsutils-linux but not linux-headers-amd64"
+new_case z10-zfsutils-with-arch-no-headers "$LAB"
+sub " linux-headers-amd64 zfs-dkms zfsutils-linux" " zfsutils-linux:amd64"
+expect 1 "zfs: pkgsel/include has zfsutils-linux but not linux-headers-amd64"
+new_case z11-zfs-arc-below-floor "$LAB"
+sub "zfs_arc_max=536870912" "zfs_arc_max=1"
+expect 1 "zfs: late_command doesn't echo 'options zfs zfs_arc_max=<bytes>'" "(got '1')"
+new_case z12-zfs-arc-on-kernel-line "$LAB"
+sub "zfs-dkms zfs-dkms/note-incompatible-licenses note\n" "zfs-dkms zfs-dkms/note-incompatible-licenses note\nd-i debian-installer/add-kernel-opts string zfs.zfs_arc_max=0\n"
+expect 1 "zfs: the kernel command line sets zfs.zfs_arc_max=0"
+new_case z13-zfs-printf-later-file "$LAB"
+sub "    in-target update-initramfs -u; \\\n" "    printf '%s' 'options zfs zfs_arc_max=0' > /target/etc/modprobe.d/zz-other.conf; \\\n    in-target update-initramfs -u; \\\n"
+expect 1 "zfs: preseed/late_command runs 'printf %s options zfs zfs_arc_max=0' on modprobe.d"
+new_case z14-zfs-tee-later-file "$LAB"
+sub "    in-target update-initramfs -u; \\\n" "    echo 'options zfs zfs_arc_max=0' | tee /target/etc/modprobe.d/zz-other.conf; \\\n    in-target update-initramfs -u; \\\n"
+expect 1 "zfs: preseed/late_command runs 'tee /target/etc/modprobe.d/zz-other.conf' on modprobe.d"
+new_case z15-zfs-cap-removed "$LAB"
+sub "    in-target update-initramfs -u; \\\n" "    rm -f /target/etc/modprobe.d/zfs.conf; \\\n    in-target update-initramfs -u; \\\n"
+expect 1 "zfs: preseed/late_command runs 'rm -f /target/etc/modprobe.d/zfs.conf' on modprobe.d"
+new_case p12-no-zfs "$LAB"
+sub " linux-headers-amd64 zfs-dkms zfsutils-linux" ""
+sub "        echo 'options zfs zfs_arc_max=536870912'; \\\n" ""
+expect 0 "SUMMARY: all checks passed for 1 preseed(s)."
 # Discovery: upper-case extension, symbolic link and subfolder
 new_case f01-uppercase-extension "$LAB" x.CFG
 sub "; \\\n    in-target chage -d 0 root" ""

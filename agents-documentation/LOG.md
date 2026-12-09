@@ -2,6 +2,21 @@
 
 Newest first. Use 3–6 lines per session.
 
+## 2026-12-08 (lab improvements, reviews and hardening)
+
+- Agents: consultant, Linny, Commela, Lawra, PaulBlart, Contesta
+- Commela updated the README; Lawra passed it (GPL-2.0-only wording, D11;
+  ZFS/CDDL sentence). PaulBlart: no findings in the preseed.
+- Contesta audited three times; Linny hardened `check_zfs` (193 to 203
+  cases, D12). Final: Green and sound, OK to merge.
+
+## 2026-12-05 (OZO Linux Lab ready)
+
+Agents: the consultant.
+
+- Linny's lab-VM SSH key was put on both lab VMs, and the human declared the OZO Linux Lab ready. The consultant verified key login as root and that a password is refused. The first-install checks in STATUS.md are now unblocked, for Linny in another session.
+- The human decided not to bake Linny's key into the lab preseed (see DECISIONS.md).
+
 ## 2026-12-05
 
 - Agents: consultant, Linny, Commela, Lawra, Contesta, Pshelly

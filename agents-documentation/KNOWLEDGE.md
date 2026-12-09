@@ -6,6 +6,9 @@ Labels: **Verified** (observed or tested, with evidence), **Inferred**
 ## Environment and commands
 
 - **Run the tests (PowerShell, repo root):** `pwsh tests/run-tests.ps1`. Add `-Path <folder>` to test another folder, which skips the self-test. Inside Debian: `sh tests/run-tests.sh [folder]`. Exit codes: 0 all passed; 1 a check or self-test failed, or no `*.cfg` was found; 2 a tool, WSL, the distro or a folder is missing. **Verified** 2026-12-05 by Contesta: exit 0, 181/181, 84 s.
+- **Current state (2026-12-08, final):** `pwsh tests/run-tests.ps1` exit 0, self-test **203/203**, 97 s. Contesta's final official run before the merge: **Green and sound** (mutants below). New since 193: z06-z15 (D12). **Verified**.
+- **Earlier state on 2026-12-08:** `pwsh tests/run-tests.ps1` exit 0, self-test **187/187** (new: z01-z05 and p12 for `check_zfs` in `pscheck.py`: `zfs-dkms` in `pkgsel/include` needs `linux-headers-amd64`, `apt-setup/contrib true`, and an echo of `options zfs zfs_arc_max=<bytes>` into `/target/etc/modprobe.d/zfs.conf`), about 95 s. Linny's run; Contesta hasn't audited the new cases. **Verified**.
+- **Nested test install of the lab preseed** (Linny, 2026-12-08; recipe in the lab improvements plan, "Results 2026-12-08"): on `ozo-lab-alma10`, serve a copy of the committed file over HTTP on `192.168.122.1`, change only `netcfg/get_ipaddress` and `netcfg/get_gateway` to the 192.168.122.0/24 default network (the same values on the boot line), and install with `virt-install --location https://deb.debian.org/debian/dists/trixie/main/installer-amd64/ --cpu host-passthrough,disable=tsc-deadline --boot uefi,firmware.feature0.name=secure-boot,firmware.feature0.enabled=no`, the OS disk on virtio-scsi. To log in, append a test key and `in-target chage -d -1 root` to the copy's `late_command`. About 11 minutes, DKMS build included. **Verified**.
 - **Test environment:** WSL distro `Debian` (13.5) on the workstation, with `shellcheck` and `python3` installed (`debconf-set-selections` comes with debconf). The wrapper runs as root (`wsl.exe -d Debian -u root`). **Verified**.
 - **Parallel runs are safe:** the runner gives `debconf-set-selections --checkonly` a private debconf database (`DEBCONF_SYSTEMRC` pointing to a temporary `debconf.conf`). Without it, parallel runs fail with exit 1 and no message (debconf database lock). **Verified** 2026-12-05 (8 of 8 parallel runs pass).
 - **Documentation-only changes** need no test run. Check that the `.cfg` still passes the parser rules below if a comment in it changed.
@@ -26,6 +29,10 @@ Labels: **Verified** (observed or tested, with evidence), **Inferred**
 
 - **The d-i preseed parser isn't debconf's Perl parser.** Only column-1 `#` lines are comments. Comments and blank lines are removed *before* backslash lines are joined. `* ? [` in a setting line can be glob-expanded. A backslash anywhere but the end of a line breaks things. The suite enforces all of these. `debconf-set-selections --checkonly` alone doesn't catch them.
 - **ZFS with automatic kernel updates:** install `linux-headers-amd64` with zfs-dkms, or a new kernel boots without the ZFS module and the pools don't import. Install ZFS from trixie contrib, or backports for ZFS only, and never use the backports kernel. After boots, check `dkms status` and `dpkg --audit`. **Inferred** (Linny, 2026-12-05).
+- **The host name must be on the GRUB line:** with `url=` network preseeding, d-i asks for the host name while it sets up the network, before it fetches the file, so `netcfg/get_hostname` and `netcfg/hostname` in the file come too late. Two nested installs of the same file on 2026-12-08: with `netcfg/hostname=ozo-lab-debian13` on the boot line the guest was `ozo-lab-debian13` (`/etc/hostname`, and `/etc/hosts` with the static address); without it, `debian`. The file still sets both (the forcing `netcfg/hostname` beats DHCP and reverse DNS), and the suite requires the boot-line parameter whenever a file forces a host name (r10). **Verified**.
+- **State after D10 (2026-12-08):** `pwsh tests/run-tests.ps1` exit 0, self-test **193/193** (new r09-r13 and p13 for the host name), about 100 s. Linny's run. **Verified**.
+- **DKMS builds ZFS for the installed kernel inside d-i:** with `pkgsel/upgrade full-upgrade`, `in-target dkms status` in `late_command` logged `zfs/2.3.9, 6.12.121+deb13-amd64, x86_64: installed` to `/var/log/installer/syslog`, and the module loaded at first boot with the ARC cap. **Verified** 2026-12-08 (nested test install); this answers the lab plan's step 5 question.
+- **Stale ZFS labels stop the boot:** delete a file vdev only after `zpool labelclear -f <file>`; labels left in freed blocks made the AlmaLinux lab VM's `/var/tmp` lose its by-uuid link and the boot stop in emergency mode (2026-12-08; details in `claude/labs/ozo-linux-lab.md`). The preseed's header says so.
 - **Cross-check of the parser emulation:** comparing pscheck's parser with the real d-i `debconf-set-selections` was blocked on 2026-12-05. The draft (`crosscheck.sh`) fetched unpinned code from salsa and ran it as root. A safe version would use a pinned, reviewed copy run unprivileged, in a container or the Linux lab. It needs the human's approval.
 
 ## Developed expertise
@@ -39,3 +46,24 @@ Labels: **Verified** (observed or tested, with evidence), **Inferred**
 - `/dev/sda` is the 40 GiB OS disk at SCSI LUN 0 on the Hyper-V VM.
 - `grub-installer/force-efi-extra-removable` plus the EFI entry boots on Hyper-V Gen 2.
 - The installed NIC is `eth0`.
+
+## Contesta's mutants (2026-12-08; harness in the scratchpad, not kept)
+
+Final run at caadbed; each mutant changes a copy of the lab preseed.
+
+- **Killed:** P2/P2b zfsutils kept without dkms or headers; P3 later `>>`
+  ARC 0; P5 zfs.conf overwritten; P6 host name on one boot line; P11 cap to
+  `/etc`; P12 `options spl`; P13 header Hostname missing; P14/P28 contrib
+  removed or false; P15 upper-case host; P16/P35 ARC below 64 MiB; P17
+  second ARC 0; P18 printf into a later file; P19 `| in-target tee`; P22
+  late_command apt install without cap; P23 add-kernel-opts ARC 0; P24/P30
+  cap write inside a conditional; P26 dkms without headers; P29
+  `zfsutils-linux:amd64`; P31 in-target sed on zfs.conf; P32 `cd` then a
+  relative write; P34b `test && in-target apt-get install`; P37 aptitude
+  with `=version`; P39 cp into modprobe.d; P40 `--no-install-recommends`.
+- **Survived, documented limits:** P1 extra words after the header Hostname;
+  P10 MariaDB opened by a 99-*.cnf (no MariaDB rule in the preseed); P33
+  `in-target sh -c 'apt-get install ...'`.
+- **Survived, equivalent:** P20, P21, P25, P27, P36 (exactly 64 MiB), P38.
+- **Survived, not claimed rules:** P7 no update-initramfs; P8 hostname in
+  late_command; P9 licence note removed.
