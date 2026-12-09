@@ -2,6 +2,11 @@
 
 Newest first. Use 3–6 lines per session.
 
+## 2026-12-09 (merge to main)
+
+- Agents: the consultant (merge-release).
+- Squash-merged PR #3 into `main` (49d8e15, "Hold lab and example preseeds only; stricter LVM and guard checks"); no release, by design; the web server serves the new `main` within minutes. `development` rebuilt from the new `main`.
+
 ## 2026-12-09 (R210 II work, moved out)
 
 - Agents: the consultant, Linny, Commela, PaulBlart, Lawra, Contesta.
