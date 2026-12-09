@@ -2,6 +2,19 @@
 
 Newest first. Use 3–6 lines per session.
 
+## 2026-12-09 (R210 II work, moved out)
+
+- Agents: the consultant, Linny, Commela, PaulBlart, Lawra, Contesta.
+- Linny wrote a production preseed for a PowerEdge R210 II and an ISO build script here; PaulBlart's H1 (a fetched preseed from a public, auto-served `main`) led the human to move production work to the private ozo-customize-linux-isos (D14). Nothing R210 was committed here.
+- Kept: `check_lvm_size`, second-disk guard cases, fail-closed `/sys` sandbox. Found: the lab preseed's `guided_size max` very likely leaves no free VG space (STATUS step 4).
+- Commela restored the lab-only README. Contesta: green and sound (218).
+
+## 2026-12-09 (merge to main)
+
+- Agents: the consultant (merge-release).
+- Added `SECURITY.md`, then squash-merged PR #2 into `main` (819373f, "Lab preseed installs test tooling, MariaDB, ZFS and packaging tools"); no release, by design. `development` rebuilt from the new `main`.
+- The served preseed gave 200 but was still the previous `main` at 01:11 MST; the human confirms the pull.
+
 ## 2026-12-08 (lab improvements, reviews and hardening)
 
 - Agents: consultant, Linny, Commela, Lawra, PaulBlart, Contesta

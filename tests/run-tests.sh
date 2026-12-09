@@ -56,7 +56,11 @@
 #        minimal PATH, no network where unshare works, and a time limit),
 #        stops for a missing disk, a 10 GiB disk and a disk one sector
 #        under the header's minimum, and lets a disk of that minimum
-#        through, with no command the shell reports as not found; no
+#        through, with no command the shell reports as not found (a guard
+#        that also reads another disk's size must stop when that disk is
+#        as big as the minimum, and not for a 10 GiB one); a numeric
+#        partman-auto-lvm/guided_size is at least the total of the
+#        recipe's logical volumes; no
 #        command setting runs debconf-set or debconf-set-selections and
 #        names partman-auto/disk or grub-installer/bootdev;
 #      - nothing touches SSH or APT configuration except the echo writes

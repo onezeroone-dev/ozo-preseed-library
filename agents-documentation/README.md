@@ -55,3 +55,4 @@ list, so keep it accurate and don't remove past contributors.
 - Contesta: test audits and official runs
 - Linny (2026-12-08): lab VM test tooling (MariaDB, ZFS, packaging tools, host name) and checker rules
 - PaulBlart: supply-chain security review of the lab preseed (2026-12-08)
+- Linny (2026-12-09): `guided_size` and second-disk checks, fail-closed `/sys` sandbox (from the R210 work that moved to ozo-customize-linux-isos)

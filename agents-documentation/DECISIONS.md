@@ -88,3 +88,13 @@ _The rejected "GPL-2.0-only wording" alternative is adopted by D11 (2026-12-08).
 
 - **Decision:** `check_zfs` also triggers on `zfsutils-linux` and on apt installs in `late_command` (with or without `in-target`, with `:arch` or `=version`); the ARC cap is the last value across echo-written `/target/etc/modprobe.d/*.conf` in name order, at least 64 MiB, and not lowered on the kernel line; anything else that changes modprobe.d fails closed.
 - **Why:** Contesta's mutants P2, P3, P16, P18, P19, P22, P23, P29; each rule has self-test cases the old checker misses. PaulBlart found nothing to fix in the preseed (Debian's signed archive).
+
+## D13: The library may hold production preseeds, removed after install (2026-12-09)
+
+- **Decision:** besides example and lab preseeds, the library may at times hold a preseed for a production system. The web server serves only exact file names under `/preseed` (and `/ks`), with no directory listings, and the human generally removes a production preseed from the library once its OS install is complete.
+- **Why:** the exact-name serving limits exposure until the install is done. The human knows this is obscurity, not security, so a production preseed still never carries a secret (no real password; public keys only), and docs must not overstate the protection. Stated by the human when Linny wrote `ozo-debian-13-poweredge-r210-ii.cfg`. The same practice applies to ozo-kickstart-library.
+
+## D14: Lab and example preseeds only; production goes into private ISOs (2026-12-09, supersedes D13)
+
+- **Decision:** this public library holds lab and published example preseeds only. A production server's preseed is baked into a private installer ISO in the private repo ozo-customize-linux-isos and is never fetched from here. Branch protection on `main` isn't needed for that reason. The R210 II preseed and its ISO build script, started here on 2026-12-09, moved there before they were ever committed.
+- **Why:** PaulBlart's H1 (2026-12-09): with a fetched preseed, whoever can get a commit onto the public, auto-served `main` (or compromise the web server) decides what runs as root on the production server, and the server's details stay public in git history (M1). The lab VMs that still fetch from here are disposable. The human, 2026-12-09; same as ozo-kickstart-library D23.

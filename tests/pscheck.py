@@ -1055,6 +1055,44 @@ def check_network(preseed, failures):
                 failures.append(f"network: boot line has {key}={given.get(key)!r} before '---', expected {value!r}")
 
 
+def lvm_volumes_mb(recipe):
+    """Return the total of the minimum sizes, in MB, of the $lvmok{ } entries in an expert_recipe."""
+    total = 0
+    body = recipe.split("::", 1)[-1]
+    # Iterate over the recipe's entries, which end with a lone "."
+    for entry in re.split(r"(?:^|\s)\.(?=\s|$)", body):
+        words = entry.split()
+        # Determine if it's a logical volume with a numeric minimum
+        if "$lvmok{" in entry and words and words[0].isdigit():
+            total += int(words[0])
+    return total
+
+
+def check_lvm_size(preseed, failures):
+    """A size given in partman-auto-lvm/guided_size is at least the logical volumes' total.
+
+    A smaller size makes partman-auto-lvm ask again at high priority, which an
+    install at critical priority never shows, so it stops there for good.
+    """
+    size = (preseed.get("partman-auto-lvm/guided_size") or "").strip()
+    # Determine if there's no size, or it's "max" or a percentage, which can't be too small to check here
+    if preseed.get("partman-auto/method") != "lvm" or not size or size == "max" or size.endswith("%"):
+        return
+    # Parse the size and its unit
+    match = re.match(r"^(\d+(?:\.\d+)?)\s*([kKMGT]?)B?$", size)
+    # Determine if the size isn't a number with a decimal unit
+    if not match:
+        failures.append(f"lvm: partman-auto-lvm/guided_size is '{size}', which the checks can't read; use max, N% or a number with kB, MB, GB or TB")
+        return
+    # Convert the size to MB and total the recipe's volumes
+    scale = {"": 1e-6, "k": 1e-3, "K": 1e-3, "M": 1, "G": 1e3, "T": 1e6}[match.group(2)]
+    guided = float(match.group(1)) * scale
+    needed = lvm_volumes_mb(preseed.get("partman-auto/expert_recipe", ""))
+    # Determine if the volumes don't fit in the size
+    if guided < needed:
+        failures.append(f"lvm: partman-auto-lvm/guided_size is {size} but the recipe's logical volumes need {needed} MB, so the installer would stop at a question it never shows")
+
+
 def check_disk(preseed, failures):
     """Partitioning names exactly one disk, the boot loader agrees, and a disk guard protects the others."""
     # Determine if no automatic partitioning is set up
@@ -1106,9 +1144,21 @@ def guard_command_problems(guard):
 
     Reads every simple command, and every command inside a "$(...)" or
     backquotes, with the shell reader; skips assignments and the command,
-    exec and builtin prefixes to find the command name.
+    exec and builtin prefixes to find the command name. Also refuses what
+    would let the guard reach the test machine's real /sys, because only
+    literal absolute "/sys/..." paths are rewritten into the fake tree: a
+    change of directory (cd, pushd, popd), "/sys" not followed by "/" (as in
+    "d=/sys"), and a relative "sys/" path.
     """
     problems = []
+    # Iterate over each "sys" path component; each must start a literal absolute "/sys/" path
+    for match in re.finditer(r"(?<![\w-])sys(?![\w-])", guard):
+        start, end = match.span()
+        before = guard[start - 2] if start >= 2 else " "
+        # Determine if it isn't "/sys/" after a word boundary (so not "d=/sys", "sys/", "/./sys/" or "../sys")
+        if not (start >= 1 and guard[start - 1] == "/" and before in " \t\n;&|()<>\"'`=" and guard[end:end + 1] == "/"):
+            problems.append("names sys other than in a literal absolute /sys/ path (for example \"d=/sys\", \"sys/\" or \"/./sys/\"), which the test can't redirect to its fake /sys")
+            break
     pending = [guard]
     # Iterate over the guard and the substitutions found in it
     while pending:
@@ -1140,8 +1190,11 @@ def guard_command_problems(guard):
             if command.kind != "simple" or index >= len(command.words):
                 continue
             word, token = command.words[index], command.tokens[index]
-            # Determine if the name is a path or is worked out at run time
-            if "/" in word:
+            # Determine if the command changes directory, which the fake /sys can't follow
+            if word in ("cd", "pushd", "popd"):
+                problems.append(f"changes directory with '{word}', which the test can't follow into its fake /sys")
+            # ElseIf determine if the name is a path or is worked out at run time
+            elif "/" in word:
                 problems.append(f"runs '{word}' by its path")
             elif token.expands:
                 problems.append(f"runs '{word}', a command name worked out at run time")
@@ -1183,8 +1236,18 @@ def sandbox_prefix():
     return prefix if works else []
 
 
-def run_guard(guard, name, sectors):
+def run_guard(guard, name, sectors, others=None):
     """Run the guard against a fake /sys; return (exit code, or None if it timed out; whether it stopped; commands not found).
+
+    others, if given, maps more disk names to their sizes in sectors, for a
+    guard that also reads other disks. Literal absolute /sys/ paths are
+    rewritten into the fake tree; guard_command_problems refuses any other
+    way of reaching /sys (cd, a bare "/sys", a relative "sys/") before the
+    guard runs, so the result doesn't depend on the test machine. Limit:
+    only plain forms are recognised; a path built with quotes (/s'y's/), a
+    backslash, glob characters (/s?s/, /*/block) or a command such as tr
+    isn't, so such a guard could still read the real /sys. Low risk, because
+    the guards are our own; review guards for such forms.
 
     The guard runs under /bin/sh with an empty environment except a PATH of
     stubs (sleep, logger) and links to GUARD_TOOLS, in a new session that is
@@ -1195,13 +1258,16 @@ def run_guard(guard, name, sectors):
     127 (for example with "|| true").
     """
     with tempfile.TemporaryDirectory() as work:
-        block = os.path.join(work, "sys", "block", name)
-        # Determine if the disk should exist
-        if sectors is not None:
-            # Disk exists; write its size
-            os.makedirs(block)
-            with open(os.path.join(block, "size"), "w", encoding="ascii") as handle:
-                handle.write(f"{sectors}\n")
+        os.makedirs(os.path.join(work, "sys", "block"))
+        # Iterate over the disks; write each one's size
+        for disk, size in [(name, sectors)] + sorted((others or {}).items()):
+            # Determine if the disk should exist
+            if size is not None:
+                # Disk exists; write its size
+                block = os.path.join(work, "sys", "block", disk)
+                os.makedirs(block)
+                with open(os.path.join(block, "size"), "w", encoding="ascii") as handle:
+                    handle.write(f"{size}\n")
         bin_dir = os.path.join(work, "bin")
         state = os.path.join(work, "state")
         os.makedirs(bin_dir)
@@ -1232,7 +1298,7 @@ def run_guard(guard, name, sectors):
             # Determine if there's no prefix to drop privileges
             if not prefix:
                 options = {"user": nobody.pw_uid, "group": nobody.pw_gid, "extra_groups": []}
-        command = guard.replace("/sys/block/", os.path.join(work, "sys", "block") + "/")
+        command = re.sub(r"(?<![\w./-])/sys(?=/)", lambda _match: os.path.join(work, "sys"), guard)
         environment = {"PATH": bin_dir, "HOME": state, "LC_ALL": "C"}
         errors = os.path.join(work, "stderr")
         with open(errors, "w", encoding="utf-8") as handle:
@@ -1261,15 +1327,26 @@ def run_guard(guard, name, sectors):
 
 
 def check_guard(guard, name, gib, failures):
-    """The guard stops for a missing or too-small disk and lets a big enough one through."""
+    """The guard stops for a missing or too-small disk and lets a big enough one through.
+
+    A guard that also reads another disk's size (for example to check that
+    two RAID-1 drives aren't visible on their own) must also stop
+    when that disk is as big as the minimum, and let a 10 GiB one through.
+    """
     minimum = gib * 1024 * 1024 * 2
-    # Iterate over the cases: (description, sectors, should stop)
-    for description, sectors, should_stop in (
-            (f"a missing /dev/{name}", None, True),
-            (f"a 10 GiB /dev/{name}", 10 * 1024 * 1024 * 2, True),
-            (f"a /dev/{name} one sector under {gib} GiB", minimum - 1, True),
-            (f"a {gib} GiB /dev/{name}", minimum, False)):
-        code, stopped, missing = run_guard(guard, name, sectors)
+    # Build the cases: (description, sectors, other disks, should stop)
+    cases = [
+        (f"a missing /dev/{name}", None, None, True),
+        (f"a 10 GiB /dev/{name}", 10 * 1024 * 1024 * 2, None, True),
+        (f"a /dev/{name} one sector under {gib} GiB", minimum - 1, None, True),
+        (f"a {gib} GiB /dev/{name}", minimum, None, False)]
+    # Iterate over the other disks whose size the guard reads
+    for other in sorted(set(re.findall(r"/sys/block/([a-z]+)/size", guard)) - {name}):
+        cases.append((f"a {gib} GiB /dev/{name} and a {gib} GiB /dev/{other}", minimum, {other: minimum}, True))
+        cases.append((f"a {gib} GiB /dev/{name} and a 10 GiB /dev/{other}", minimum, {other: 10 * 1024 * 1024 * 2}, False))
+    # Iterate over the cases
+    for description, sectors, others, should_stop in cases:
+        code, stopped, missing = run_guard(guard, name, sectors, others)
         # Determine if the shell reported a command it couldn't find, whatever the exit code
         if missing and code != 127:
             failures.append(f"disk: the guard in partman/early_command uses a command the test doesn't provide ('{', '.join(missing)}') for {description}, and hides its exit 127; it may use only sleep, logger, the shell's built-ins and {', '.join(GUARD_TOOLS)}")
@@ -1690,6 +1767,7 @@ def lint(preseed):
     check_https(preseed, failures)
     check_network(preseed, failures)
     check_disk(preseed, failures)
+    check_lvm_size(preseed, failures)
     check_config_writes(preseed, failures)
     check_ssh(preseed, failures)
     check_updates(preseed, failures)
