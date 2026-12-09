@@ -26,9 +26,10 @@ None.
 
 ## Next steps
 
-1. **After the 2026-12-09 merge:** the human turns on private vulnerability
-   reporting (for the new `SECURITY.md`) and confirms the web server has
-   pulled `main`. At 01:11 MST on 2026-12-09,
+1. **After the 2026-12-09 merge** (tracked as OZO Lab to-dos in the
+   Orchestrator's `claude/global-projects/ozo-lab/STATUS.md`, "Linux lab";
+   private reporting is on): the human confirms the web server has pulled
+   `main`. At 01:11 MST on 2026-12-09,
    `https://repositories.onezeroone.dev/preseed/ozo-linux-lab-debian-13-vm.cfg`
    gave 200 but still served the previous `main`; compare it with
    `git show origin/main:ozo-linux-lab-debian-13-vm.cfg`.
