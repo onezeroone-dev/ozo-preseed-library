@@ -6,8 +6,8 @@ The library has one preseed, `ozo-linux-lab-debian-13-vm.cfg`, for the OZO
 Linux Lab's Debian 13 VM `OZO Linux Lab Debian` (static 172.16.1.4/24,
 disk guard on `sda`, keys-only root SSH, automatic updates with no reboot).
 
-The **lab improvements** (D9-D12) are finished on `development` and **ready
-to merge to `main` without a release**. The preseed turns on `contrib`,
+The **lab improvements** (D9-D12) were **merged to `main` on 2026-12-09**
+(PR #2, `819373f`, no release), with a new `SECURITY.md`. The preseed turns on `contrib`,
 installs the test tooling, MariaDB (Debian's localhost default), ZFS with
 DKMS and headers (ARC 512 MiB) and the Debian packaging tools, and sets the
 host name `ozo-lab-debian13`, which must also be on the GRUB line
@@ -22,15 +22,16 @@ Test command (PowerShell, repo root): `pwsh tests/run-tests.ps1` (needs WSL
 
 ## Blocker
 
-None. Merging publishes within minutes, so it waits for the human.
+None.
 
 ## Next steps
 
-1. **Ask the human:** "OK to run merge-release for ozo-preseed-library (no
-   release)?" Merge together with ozo-kickstart-library. Then check the
-   server: `curl -sI https://repositories.onezeroone.dev/preseed/ozo-linux-lab-debian-13-vm.cfg`
-   should give 200 (a 302 means `/preseed/` isn't served: ask the human to
-   check the web server's pull job).
+1. **After the 2026-12-09 merge:** the human turns on private vulnerability
+   reporting (for the new `SECURITY.md`) and confirms the web server has
+   pulled `main`. At 01:11 MST on 2026-12-09,
+   `https://repositories.onezeroone.dev/preseed/ozo-linux-lab-debian-13-vm.cfg`
+   gave 200 but still served the previous `main`; compare it with
+   `git show origin/main:ozo-linux-lab-debian-13-vm.cfg`.
 2. **Reinstall and check** `OZO Linux Lab Debian` from the live URL (the
    human, or the next lab rebuild), with the README's boot line. Linny
    checks over SSH: tooling, `dkms status`, ZFS loaded with the ARC cap,

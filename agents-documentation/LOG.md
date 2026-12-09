@@ -2,6 +2,12 @@
 
 Newest first. Use 3–6 lines per session.
 
+## 2026-12-09 (merge to main)
+
+- Agents: the consultant (merge-release).
+- Added `SECURITY.md`, then squash-merged PR #2 into `main` (819373f, "Lab preseed installs test tooling, MariaDB, ZFS and packaging tools"); no release, by design. `development` rebuilt from the new `main`.
+- The served preseed gave 200 but was still the previous `main` at 01:11 MST; the human confirms the pull.
+
 ## 2026-12-08 (lab improvements, reviews and hardening)
 
 - Agents: consultant, Linny, Commela, Lawra, PaulBlart, Contesta
