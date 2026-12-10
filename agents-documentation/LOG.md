@@ -2,6 +2,11 @@
 
 Newest first. Use 3–6 lines per session.
 
+## 2026-12-09 (merge to main, published examples only)
+
+- Agents: the consultant (merge-release).
+- Squash-merged PR #4 into `main` (0f86915, "Add a Debian 13 guest example; hold published examples only"); no release, by the human's choice. `development` rebuilt from the new `main`.
+
 ## 2026-12-09 (Debian guest example, published examples only)
 
 - Agents: the consultant, Linny, Commela, PaulBlart, Contesta.
