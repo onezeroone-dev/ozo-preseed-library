@@ -1,5 +1,15 @@
 # Knowledge
 
+**Since 2026-12-09 (D15) this library holds published examples only.** The lab
+preseed, its tests and its knowledge are in OZO-Lab (`Builds/Debian`,
+`Tests/Linux/Debian`, `agents-documentation/KNOWLEDGE-DEBIAN.md`). Entries
+below about the lab file are history. The current file is
+`ozo-debian-13-guest.cfg`; **Verified** by nested installs on 2026-12-09
+(BIOS and UEFI, 22 GiB): swap 3812 MiB, 1940 MiB free, root locked, first SSH
+login forces the password change, and `virt-install --initrd-inject` works.
+Fetching it with `url=` is untested. A wrong name under `/preseed/` now gives
+404 (other paths 302).
+
 Labels: **Verified** (observed or tested, with evidence), **Inferred**
 (reasoned, not tested), **Hypothesis** (to test).
 
@@ -47,6 +57,37 @@ Labels: **Verified** (observed or tested, with evidence), **Inferred**
 - `/dev/sda` is the 40 GiB OS disk at SCSI LUN 0 on the Hyper-V VM.
 - `grub-installer/force-efi-extra-removable` plus the EFI entry boots on Hyper-V Gen 2.
 - The installed NIC is `eth0`.
+
+## Contesta's mutants (2026-12-09 evening; harness in the scratchpad, not kept)
+
+Official run: `pwsh tests/run-tests.ps1` exit 0, self-test **234/234**, 1
+preseed. Verdict: green, OK to merge, no blockers. Each mutant ran in a copy.
+The earlier lists below are about the lab file, now in OZO-Lab.
+
+- **PC, the Debian guest. Killed:** 1/2 root-login true/missing; 3 `passwd -u
+  root`; 4 no chage; 5 `-d 1`; 6 wrong account; 7 chage in the installer; 15
+  guard off; 16 threshold low; 17/18 threshold -1/+1 sector; 19 no wait; 20
+  missing disk passes; 21 wrong disk; 22 header 10 GiB; 26 max; 27 MAX; 28
+  `100 %`; 29 19 GB; 31 no BIOS; 32 no UEFI; 34 empty-password drop-in; 35
+  in-target sed sshd; 36 lab first line; 37 renamed; 38 auto-reboot; 39 other
+  username; 40 permit-root-login; 41 password; 42 host name; 44 http; 48 two
+  disks; 49 `&& chage`. **Survived:** 8 no `set -e`; 9 `sed || true`; 10
+  NOPASSWD; 11 deluser sudo; 12 sudo package gone; 13 user-default-groups; 14
+  no ssh-server task; 23 header+guard 12 GiB; 24 guided 30 GB; 25 same + root
+  14 GB; 30 max with the last volume unbounded (as designed); 33 msdos label;
+  43 harmless early_command; 45 no firewalld; 46 no partman/confirm; 47 no joe.
+- **PK, pscheck.py. Killed:** 1 opt-in ignores the root lock; 2 lock alone
+  enough; 3 drop-ins skipped; 4/5/6 max/empty/100% ok; 7/8 always/never
+  bounded; 9/10 BIOS/UEFI; 12 lab URL; 13 lab first line; 14-1/2/3/6/7/8 pins
+  root-login, make-user, username, password-authentication, disk, bootdev; 15
+  firmware not called; 16 empty passwords; 17 user not listed; 18 guard not
+  run; 19/20/21 guard cases dropped; 22 kbd; 23 network; 24 boot-line host
+  name; 25 ZFS; 27 firmware on every disk. **Survived:** 11 lab file name;
+  14-0/4/5 pins get_hostname, user-password, permit-root-login; 26
+  PasswordAuthentication optional.
+- **PR, the runner. Killed:** 1 no early-end check; 2 code ignored; 3 exits
+  early; 4 no `main`. **Survived:** 5 jumps to summary; 6 run-tests.sh last
+  line lost. **PF, the fixture. Killed:** 1 password login on; 2 ZFS note gone.
 
 ## Contesta's mutants (2026-12-08; harness in the scratchpad, not kept)
 

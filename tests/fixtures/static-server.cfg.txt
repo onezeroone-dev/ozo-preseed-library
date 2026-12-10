@@ -1,76 +1,22 @@
-# Preseed for the OZO Linux Lab Debian VM (Hyper-V Generation 2)
-# Hostname    : ozo-lab-debian13 (no domain)
+# Preseed for a server with a static address: a test fixture, not for use
+# Hostname    : server01 (no domain)
 # Version     : Debian 13 (trixie)
 # Network     : the Hyper-V synthetic adapter (eth0 in the installer)
 # OS disk     : /dev/sda, at least 36 GiB (SCSI LUN 0); the data disks are left untouched
 # VGName      : debian
-# IP          : 172.16.1.4 (static, outside the AD lab DHCP scope)
-# GATEWAY     : 172.16.1.1 (the Hyper-V host's NAT)
+# IP          : 192.0.2.4 (static)
+# GATEWAY     : 192.0.2.1 (the Hyper-V host's NAT)
 # SUBNET MASK : 255.255.255.0
 # NAMESERVER  : 1.1.1.1
-# URL         : https://repositories.onezeroone.dev/preseed/ozo-linux-lab-debian-13-vm.cfg
+# URL         : https://repositories.onezeroone.dev/preseed/static-server.cfg
 #
-# Generalized: no regular user, and a lab host name (ozo-lab-debian13, which
-# matches the OZO Linux Lab notes). Root's password is the dictionary password "password" on purpose (the file is
-# public), and late_command expires it, so the first login must change it.
-# An expired password also blocks SSH key logins, so log in first at the
-# Hyper-V console (VMConnect). SSH allows root by key only, never by
-# password; after changing the password, add a key to
-# /root/.ssh/authorized_keys from the console. unattended-upgrades installs
-# every update daily but never reboots; new kernels start at the next boot.
+# tests/self-test.sh copies this file and breaks the copies, to test the checks
+# the published examples don't reach: a static address, a root password, SSH by
+# key only, and ZFS. Its name ends in .txt so nothing installs or tests it as a
+# preseed. The two boot lines below are for the boot-line checks.
 #
-# Test tooling: git, rsync, acl, attr, shellcheck, bats with the bats-support,
-# bats-assert and bats-file helpers (Debian's packages, in /usr/lib/bats),
-# rdiff-backup, MariaDB (Debian's default: enabled, listening on 127.0.0.1;
-# root by unix socket), and OpenZFS from the contrib component, built with
-# DKMS against linux-headers-amd64, with the ARC capped at 512 MiB. Debian
-# packaging tools: devscripts, debhelper, lintian, piuparts, mmdebstrap,
-# qemu-user-static (arm64 and other foreign binaries) and podman. Building the
-# ZFS module and the extra packages (about 220 MB to download) make the install
-# several minutes longer.
-# ZFS test pools: run "zpool labelclear -f <file>" before deleting a file
-# vdev. Labels left in freed blocks near the start or end of a filesystem's
-# volume make blkid see two signatures, so the volume gets no by-uuid link
-# and the next boot stops in emergency mode (seen on the AlmaLinux lab VM,
-# 2026-12-08).
-#
-# Expects: UEFI firmware (Generation 2); Secure Boot off; the OS disk at SCSI
-# LUN 0, at least 36 GiB; and the "OZO Lab NAT" virtual switch ("OZO AD Lab
-# NAT" on older hosts). The static address means the AD lab's domain
-# controller doesn't need to be running.
-# The two 10 GiB ZFS data disks are never partitioned: only /dev/sda is, and
-# partman/early_command stops the install before partitioning if /dev/sda is
-# missing or smaller than 36 GiB (a sign that the disks were detected in a
-# different order). The installer then waits at "Starting up the
-# partitioner"; the reason is on the log console (Alt+F4).
-#
-# Usage: the installer fetches this file after it sets up the network and
-# asks for the host name, so the static network, the host name and the URL
-# have to be given on the GRUB line.
-#   1. Boot the debian-13.x.x-amd64-netinst ISO.
-#   2. Highlight the "Install" entry (not "Graphical install") and press "e".
-#   3. On the line that starts with "linux", put the cursor just after
-#      "vga=788" and type a space and the following, so it comes before "---":
-#        auto=true priority=critical url=https://repositories.onezeroone.dev/preseed/ozo-linux-lab-debian-13-vm.cfg netcfg/disable_autoconfig=true netcfg/get_ipaddress=172.16.1.4 netcfg/get_netmask=255.255.255.0 netcfg/get_gateway=172.16.1.1 netcfg/get_nameservers=1.1.1.1 netcfg/confirm_static=true netcfg/hostname=ozo-lab-debian13
-#   4. Press Ctrl+X (or F10) to start the install.
-# The full line then reads:
-#   linux /install.amd/vmlinuz vga=788 auto=true priority=critical url=https://repositories.onezeroone.dev/preseed/ozo-linux-lab-debian-13-vm.cfg netcfg/disable_autoconfig=true netcfg/get_ipaddress=172.16.1.4 netcfg/get_netmask=255.255.255.0 netcfg/get_gateway=172.16.1.1 netcfg/get_nameservers=1.1.1.1 netcfg/confirm_static=true netcfg/hostname=ozo-lab-debian13 --- quiet
-# Options after "---" are copied to the installed system's kernel command
-# line, which is why the new ones go before it.
-#
-# The URL is live a few minutes after a merge to main. Type it exactly: a
-# wrong path returns an HTML page (a redirect to https://onezeroone.dev), not
-# "not found", and the installer reports that as a bad preseed file.
-#
-# If a "Failed to run preseeded command" message appears, read it before
-# pressing Continue: the install's SSH and password settings may be
-# incomplete.
-#
-# Syntax: this file is read by the installer's own parser, which differs from
-# debconf-set-selections. Comments start in column 1 (an indented "#" line is
-# a setting, not a comment); no comment or blank line may follow a line that
-# ends in a backslash; and setting lines use no backslash except at the end,
-# and none of the characters * ? [ (the parser expands them as file names).
+#        auto=true priority=critical url=https://repositories.onezeroone.dev/preseed/static-server.cfg netcfg/disable_autoconfig=true netcfg/get_ipaddress=192.0.2.4 netcfg/get_netmask=255.255.255.0 netcfg/get_gateway=192.0.2.1 netcfg/get_nameservers=1.1.1.1 netcfg/confirm_static=true netcfg/hostname=server01
+#   linux /install.amd/vmlinuz vga=788 auto=true priority=critical url=https://repositories.onezeroone.dev/preseed/static-server.cfg netcfg/disable_autoconfig=true netcfg/get_ipaddress=192.0.2.4 netcfg/get_netmask=255.255.255.0 netcfg/get_gateway=192.0.2.1 netcfg/get_nameservers=1.1.1.1 netcfg/confirm_static=true netcfg/hostname=server01 --- quiet
 
 ### Localization
 d-i debian-installer/locale string en_US.UTF-8
@@ -79,14 +25,14 @@ d-i keyboard-configuration/xkb-keymap select us
 ### Network; repeats the GRUB line, which is what the installer uses
 d-i netcfg/choose_interface select auto
 d-i netcfg/disable_autoconfig boolean true
-d-i netcfg/get_ipaddress string 172.16.1.4
+d-i netcfg/get_ipaddress string 192.0.2.4
 d-i netcfg/get_netmask string 255.255.255.0
-d-i netcfg/get_gateway string 172.16.1.1
+d-i netcfg/get_gateway string 192.0.2.1
 d-i netcfg/get_nameservers string 1.1.1.1
 d-i netcfg/confirm_static boolean true
-d-i netcfg/get_hostname string ozo-lab-debian13
+d-i netcfg/get_hostname string server01
 # Force the host name, whatever DHCP or reverse DNS would give; the GRUB line sets it too
-d-i netcfg/hostname string ozo-lab-debian13
+d-i netcfg/hostname string server01
 d-i netcfg/get_domain string
 d-i netcfg/wireless_wep string
 # The Hyper-V VM needs no firmware, so don't ask for removable media
@@ -114,7 +60,7 @@ d-i clock-setup/ntp boolean true
 ### Partitioning; only /dev/sda is used, so the ZFS data disks stay blank
 d-i partman-auto/disk string /dev/sda
 d-i partman-auto/method string lvm
-d-i partman-auto-lvm/guided_size string max
+d-i partman-auto-lvm/guided_size string 36 GB
 d-i partman-auto-lvm/new_vg_name string debian
 d-i partman-lvm/device_remove_lvm boolean true
 d-i partman-md/device_remove_md boolean true
@@ -126,10 +72,10 @@ d-i partman/default_filesystem string ext4
 d-i partman/mount_style select uuid
 # Sizes are in MB (1,000,000 bytes). The volumes total 35,000 MB and the whole
 # layout 36,624 MB, which leaves about 6 GB free in the volume group on the
-# lab's 40 GiB disk. No /var/log/audit volume, because auditd isn't installed.
-d-i partman-auto/choose_recipe select ozo-linux-lab
+# 40 GiB disk. No /var/log/audit volume, because auditd isn't installed.
+d-i partman-auto/choose_recipe select ozo-test
 d-i partman-auto/expert_recipe string \
-    ozo-linux-lab :: \
+    ozo-test :: \
         600 600 600 free \
             $iflabel{ gpt } $reusemethod{ } \
             method{ efi } format{ } \
@@ -256,14 +202,14 @@ d-i preseed/late_command string \
     set -e; \
     mkdir -p /target/etc/ssh/sshd_config.d; \
     { \
-        echo '# OZO Linux Lab: no password logins over SSH; root may log in with a key'; \
+        echo '# test fixture: no password logins over SSH; root may log in with a key'; \
         echo 'PermitRootLogin prohibit-password'; \
         echo 'PasswordAuthentication no'; \
         echo 'KbdInteractiveAuthentication no'; \
-    } > /target/etc/ssh/sshd_config.d/10-ozo-linux-lab.conf; \
-    chmod 0600 /target/etc/ssh/sshd_config.d/10-ozo-linux-lab.conf; \
+    } > /target/etc/ssh/sshd_config.d/10-ozo-test.conf; \
+    chmod 0600 /target/etc/ssh/sshd_config.d/10-ozo-test.conf; \
     { \
-        echo '// OZO Linux Lab: install every trixie update daily, and never reboot'; \
+        echo '// test fixture: install every trixie update daily, and never reboot'; \
         echo 'APT::Periodic::Update-Package-Lists "1";'; \
         echo 'APT::Periodic::Download-Upgradeable-Packages "1";'; \
         echo 'APT::Periodic::Unattended-Upgrade "1";'; \
@@ -274,11 +220,11 @@ d-i preseed/late_command string \
         echo '    "origin=Debian,codename=trixie-updates";'; \
         echo '};'; \
         echo 'Unattended-Upgrade::Automatic-Reboot "false";'; \
-    } > /target/etc/apt/apt.conf.d/52ozo-linux-lab-unattended-upgrades; \
+    } > /target/etc/apt/apt.conf.d/52ozo-test-unattended-upgrades; \
     sed -i 's/^ -nobackups/-nobackups/' /target/etc/joe/joerc; \
     in-target firewall-offline-cmd --remove-service=dhcpv6-client; \
     { \
-        echo '# OZO Linux Lab: cap the ZFS ARC at 512 MiB'; \
+        echo '# test fixture: cap the ZFS ARC at 512 MiB'; \
         echo 'options zfs zfs_arc_max=536870912'; \
     } > /target/etc/modprobe.d/zfs.conf; \
     in-target update-initramfs -u; \

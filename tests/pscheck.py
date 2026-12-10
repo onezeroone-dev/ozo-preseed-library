@@ -57,24 +57,27 @@ COMMAND_SETTINGS = {
 # Settings that load other preseed files or scripts, which the checks never see
 UNCHECKED_SOURCES = ("preseed/include", "preseed/include_command", "preseed/run")
 
-# The human's requirements for each preseed, by file name. The other checks
-# only test that the file agrees with itself; these catch a change made
-# consistently everywhere. A lab preseed (see is_lab) with no entry here fails,
-# so a renamed copy of the lab file can't drop its requirements.
-LAB_PREFIX = "ozo-linux-lab-"
+# The requirements for each preseed, by file name. The other checks only test
+# that the file agrees with itself; these catch a change made consistently
+# everywhere. SSH must refuse passwords in every preseed, unless the file's
+# entry here sets openssh-server/password-authentication to "true" (see
+# check_ssh); adding that line is a decision to accept the risk.
 REQUIREMENTS = {
-    "ozo-linux-lab-debian-13-vm.cfg": {
-        "netcfg/disable_autoconfig": "true",
-        "netcfg/get_ipaddress": "172.16.1.4",
-        "netcfg/get_netmask": "255.255.255.0",
-        "netcfg/get_gateway": "172.16.1.1",
-        "netcfg/get_nameservers": "1.1.1.1",
-        "netcfg/get_hostname": "ozo-lab-debian13",
-        "netcfg/hostname": "ozo-lab-debian13",
-        "partman-auto/disk": "/dev/sda",
-        "grub-installer/bootdev": "/dev/sda",
+    "ozo-debian-13-guest.cfg": {
+        "netcfg/get_hostname": "debian",
+        "passwd/root-login": "false",
+        "passwd/make-user": "true",
+        "passwd/username": "user",
+        "passwd/user-password": "password",
+        "openssh-server/permit-root-login": "true",
+        "openssh-server/password-authentication": "true",
+        "partman-auto/disk": "/dev/vda",
+        "grub-installer/bootdev": "/dev/vda",
     },
 }
+
+# The OZO Linux Lab's files live in the OZO-Lab repository, which has its own checks for them
+LAB_PREFIX = "ozo-linux-lab-"
 
 # Commands that set, remove or unlock a password outside the passwd/*
 # settings, inside a script run by sh -c and the like; they would escape the
@@ -835,17 +838,13 @@ def check_shell(preseed, failures):
 
 
 def check_requirements(preseed, failures):
-    """The settings the human asked for in this file, found by its file name, have their values; a lab file with none fails."""
+    """The settings required of this file, found by its file name, have their values; a lab file doesn't belong here."""
     name = os.path.basename(preseed.path)
-    required = REQUIREMENTS.get(name)
-    # Determine if the file has no pinned requirements
-    if required is None:
-        # Determine if it's a lab file, which must have them
-        if is_lab(preseed):
-            failures.append(f"requirements: no pinned requirements for '{name}', which looks like an OZO Linux Lab file (its name, header URL or first header line); add the human's values for it to REQUIREMENTS in tests/pscheck.py")
-        return
-    # Iterate over the requirements
-    for question, value in required.items():
+    # Determine if it's a lab file
+    if is_lab(preseed):
+        failures.append(f"requirements: '{name}' looks like an OZO Linux Lab file (its name, header URL or first header line); this library holds published examples only, and lab files live in the OZO-Lab repository")
+    # Iterate over the requirements, if the file has any
+    for question, value in REQUIREMENTS.get(name, {}).items():
         # Determine if the setting has another value
         if preseed.get(question) != value:
             failures.append(f"requirements: {question} is {preseed.get(question)!r}, expected {value!r}")
@@ -1068,15 +1067,40 @@ def lvm_volumes_mb(recipe):
     return total
 
 
+def last_volume_bounded(recipe):
+    """Return True if the last $lvmok{ } entry in an expert_recipe has a maximum size."""
+    maximum = None
+    # Iterate over the recipe's entries, which end with a lone "."; keep the last volume's maximum
+    for entry in re.split(r"(?:^|\s)\.(?=\s|$)", recipe.split("::", 1)[-1]):
+        words = entry.split()
+        # Determine if it's a logical volume
+        if "$lvmok{" in entry and len(words) > 2:
+            maximum = words[2]
+    # partman reads -1, and the old 1000000000, as no maximum
+    return maximum not in (None, "-1", "1000000000")
+
+
 def check_lvm_size(preseed, failures):
-    """A size given in partman-auto-lvm/guided_size is at least the logical volumes' total.
+    """partman-auto-lvm/guided_size is at least the logical volumes' total, and doesn't grow the last one past its maximum.
 
     A smaller size makes partman-auto-lvm ask again at high priority, which an
-    install at critical priority never shows, so it stops there for good.
+    install at critical priority never shows, so it stops there for good. A
+    size that fills the volume group (max, 100%, or none, which means all of
+    it) makes the last volume with every free extent, whatever its maximum.
     """
+    # Determine if the file doesn't partition with LVM
+    if preseed.get("partman-auto/method") != "lvm":
+        return
     size = (preseed.get("partman-auto-lvm/guided_size") or "").strip()
-    # Determine if there's no size, or it's "max" or a percentage, which can't be too small to check here
-    if preseed.get("partman-auto/method") != "lvm" or not size or size == "max" or size.endswith("%"):
+    percent = re.match(r"^(\d+)\s*%$", size)
+    # Determine if the size fills the volume group
+    if not size or size == "max" or (percent and int(percent.group(1)) >= 100):
+        # Determine if the last volume is meant to have a maximum
+        if last_volume_bounded(preseed.get("partman-auto/expert_recipe", "")):
+            failures.append(f"lvm: partman-auto-lvm/guided_size is '{size}', so the last logical volume takes all the free space, whatever its maximum; use a size such as 36 GB")
+        return
+    # Determine if the size is a smaller percentage, which the checks can't work out
+    if percent:
         return
     # Parse the size and its unit
     match = re.match(r"^(\d+(?:\.\d+)?)\s*([kKMGT]?)B?$", size)
@@ -1426,6 +1450,19 @@ def touch_allowed(base, arguments, written):
     return False
 
 
+def check_guest_firmware(preseed, failures):
+    """A KVM guest's own layout has a partition for GRUB on BIOS and one for UEFI, because virt-install makes BIOS guests unless asked for UEFI."""
+    recipe = preseed.get("partman-auto/expert_recipe", "")
+    # Determine if the file isn't for a KVM guest's virtio disk, or uses a built-in layout
+    if preseed.get("partman-auto/disk") != "/dev/vda" or not recipe:
+        return
+    # Iterate over the two kinds of firmware and the partition each needs
+    for firmware, method in (("BIOS", "biosgrub"), ("UEFI", "efi")):
+        # Determine if the layout lacks the partition
+        if not re.search(r"\bmethod\{\s*" + method + r"\s*\}", recipe):
+            failures.append(f"firmware: partman-auto/expert_recipe has no method{{ {method} }} partition, so the guest can't boot with {firmware}")
+
+
 def check_config_writes(preseed, failures):
     """Nothing touches SSH or APT configuration except the echo writes the checks read."""
     # Iterate over the command settings
@@ -1457,26 +1494,33 @@ def check_config_writes(preseed, failures):
 
 
 def check_ssh(preseed, failures):
-    """SSH accepts keys only and root by key only."""
+    """SSH accepts keys only and root by key only; a file opted in by name in REQUIREMENTS, with root locked, may accept a user's password.
+
+    Every drop-in is checked either way, so an opted-in file can't let root
+    in with a password, or anyone in with an empty one.
+    """
+    required = REQUIREMENTS.get(os.path.basename(preseed.path), {})
+    # Set passwords if the file may accept a user's password over SSH; a locked root alone isn't enough
+    passwords = required.get("openssh-server/password-authentication") == "true" and preseed.get("passwd/root-login") == "false"
     tasks = preseed.get("tasksel/first", "")
     packages = preseed.get("pkgsel/include", "").split()
     installed = "ssh-server" in [task.strip() for task in tasks.split(",")] or "openssh-server" in packages
     # Iterate over the openssh-server questions and the values they need; checked whenever they're set
     for question, value in (("openssh-server/permit-root-login", "true"), ("openssh-server/password-authentication", "false")):
+        # Determine if the file may accept passwords; check_requirements checks its value
+        if passwords and question == "openssh-server/password-authentication":
+            continue
         # Determine if the question isn't preseeded to the safe value
         if (installed or preseed.get(question) is not None) and preseed.get(question) != value:
             failures.append(f"ssh: {question} is '{preseed.get(question)}', expected '{value}'")
-    # Determine if no SSH server is installed
-    if not installed:
-        return
     commands = preseed.commands("preseed/late_command")
     # Determine if late_command can't be read; check_shell reports it
     if commands is None:
         return
     files, _used = echo_writes(commands)
     dropins = {path: lines for path, lines in files.items() if SSH_DROPIN.match(path)}
-    # Determine if late_command writes no drop-in
-    if not dropins:
+    # Determine if late_command writes no drop-in but needs one
+    if not dropins and installed and not passwords:
         failures.append("ssh: preseed/late_command writes no /target/etc/ssh/sshd_config.d/*.conf drop-in with echo")
         return
     # Collect each keyword's first value, because sshd uses the first one it reads
@@ -1497,9 +1541,16 @@ def check_ssh(preseed, failures):
                 failures.append(f"ssh: {os.path.basename(path)} has '{text}'; the checks don't evaluate Match or Include, so the drop-in must not use them")
                 continue
             settings.setdefault(keyword, match.group(2).strip().strip('"').lower())
-    # Iterate over the required settings
-    for keyword, allowed in (("PermitRootLogin", ("prohibit-password", "without-password", "no")), ("PasswordAuthentication", ("no",)), ("KbdInteractiveAuthentication", ("no",))):
+    # Iterate over the settings: (keyword, safe values, whether sshd's default is safe enough)
+    for keyword, allowed, optional in (
+            ("PermitRootLogin", ("prohibit-password", "without-password", "no"), passwords or not dropins),
+            ("PasswordAuthentication", ("yes", "no") if passwords else ("no",), passwords or not dropins),
+            ("KbdInteractiveAuthentication", ("yes", "no") if passwords else ("no",), passwords or not dropins),
+            ("PermitEmptyPasswords", ("no",), True)):
         value = settings.get(keyword.lower())
+        # Determine if the setting is missing but optional
+        if value is None and optional:
+            continue
         # Determine if the setting is missing or unsafe
         if value not in allowed:
             failures.append(f"ssh: the drop-in sets {keyword} to {value!r}, expected {' or '.join(allowed)}")
@@ -1661,7 +1712,7 @@ def arc_ok(value):
 
 
 def check_zfs(preseed, failures):
-    """OpenZFS with DKMS: kernel headers, the contrib component and an ARC cap (lab improvements plan)."""
+    """OpenZFS with DKMS: kernel headers, the contrib component and an ARC cap."""
     packages = [debian_package(word) for word in preseed.get("pkgsel/include", "").split()]
     late = preseed.commands("preseed/late_command") or []
     # Iterate over late_command's simple commands; add what apt-get, apt or aptitude installs (in-target or not)
@@ -1768,6 +1819,7 @@ def lint(preseed):
     check_network(preseed, failures)
     check_disk(preseed, failures)
     check_lvm_size(preseed, failures)
+    check_guest_firmware(preseed, failures)
     check_config_writes(preseed, failures)
     check_ssh(preseed, failures)
     check_updates(preseed, failures)
