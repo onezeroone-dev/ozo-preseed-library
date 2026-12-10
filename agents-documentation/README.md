@@ -36,7 +36,7 @@ lab's AlmaLinux VM runs the nested test installs).
 
 ## Project handoff rules
 
-- **`main` is live.** It's pulled to the public web server on a short interval, and files are served at `https://repositories.onezeroone.dev/preseed/<file>`. A merge to `main` publishes within minutes. Treat merging as publishing, and don't rename or remove a preseed without checking for links to it.
+- **`main` is live.** It's pulled to the public web server every 5 minutes (the human, 2026-12-09), and files are served at `https://repositories.onezeroone.dev/preseed/<file>`. A merge to `main` publishes within minutes. Treat merging as publishing, and don't rename or remove a preseed without checking for links to it.
 - **Keep parity with ozo-kickstart-library.** When a policy, test rule, README section or licence detail changes here, check whether the kickstart library needs the same change (and the other way round). Real Debian-versus-EL differences are fine; accidental ones aren't.
 - **No lab files.** The suite fails a lab preseed here (D15); they live in `OZO-Lab`. A file that allows password SSH must declare it in its `REQUIREMENTS` entry in `tests/pscheck.py`.
 
