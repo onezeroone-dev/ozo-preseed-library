@@ -23,13 +23,12 @@
 #        for them;
 #      - no preseed/include, preseed/include_command or preseed/run, because
 #        the files they load are never checked;
-#      - the human's requirements, pinned per file name in REQUIREMENTS
-#        (for the lab VM: static 172.16.1.4/255.255.255.0, gateway
-#        172.16.1.1, name server 1.1.1.1, host name ozo-lab-debian13,
-#        /dev/sda), so a change made consistently everywhere still fails;
-#        a lab file (a file name or header URL starting with
+#      - the requirements pinned per file name in REQUIREMENTS (for the
+#        guest: root locked, the account "user", the host name and
+#        /dev/vda), so a change made consistently everywhere still fails;
+#        an OZO Linux Lab file (a file name or header URL starting with
 #        ozo-linux-lab-, or a first header line naming the OZO Linux Lab)
-#        with no entry fails;
+#        fails, because those live in the OZO-Lab repository;
 #      - every account with a password is expired with a top-level
 #        "in-target chage -d 0 <account>" in preseed/late_command that is
 #        the last command or comes after a top-level "set -e" ("-d0",
@@ -60,16 +59,20 @@
 #        that also reads another disk's size must stop when that disk is
 #        as big as the minimum, and not for a 10 GiB one); a numeric
 #        partman-auto-lvm/guided_size is at least the total of the
-#        recipe's logical volumes; no
+#        recipe's logical volumes, and one that fills the volume group
+#        ("max", 100% or none) fails when the last volume has a maximum,
+#        because partman would ignore it; a KVM guest's own layout (disk
+#        /dev/vda) has a partition for BIOS and one for UEFI; no
 #        command setting runs debconf-set or debconf-set-selections and
 #        names partman-auto/disk or grub-installer/bootdev;
 #      - nothing touches SSH or APT configuration except the echo writes
 #        the checks read, "mkdir -p" of sshd_config.d and a chmod (not
 #        group- or world-writable) of a file those writes made; nothing
 #        writes /etc/apt/apt.conf; paths are normalised (// and /./) first;
-#      - SSH: openssh-server preseeded to keys-only, and a late_command
-#        drop-in with PermitRootLogin prohibit-password (its old name
-#        without-password, or no),
+#      - SSH, unless the file is opted in by name in REQUIREMENTS and locks
+#        root (its drop-ins are still checked): openssh-server preseeded to
+#        keys-only, and a late_command drop-in with PermitRootLogin
+#        prohibit-password (its old name without-password, or no),
 #        PasswordAuthentication no and KbdInteractiveAuthentication no
 #        (ChallengeResponseAuthentication counts as the latter), and no
 #        Match or Include;
@@ -90,7 +93,7 @@
 # When it tests the repo (no folder given), it then runs tests/self-test.sh,
 # which checks that the suite catches broken copies of the preseeds.
 # It prints a summary and exits 0 if everything passes, 1 if anything fails
-# (including the self-test) or no *.cfg file is found, and 2 if a required
+# (including the self-test, or a self-test that ends early) or no *.cfg file is found, and 2 if a required
 # tool is missing.
 #
 # Requirements (Debian 13): debconf (installed on every Debian system),
@@ -108,6 +111,8 @@
 # without the self-test:
 #   sh tests/run-tests.sh /path/to/preseeds
 
+# main function; holds the whole script, so the shell reads all of it before it runs any, and a change to the file during a run can't cut the run short. Its body isn't indented, because some of its strings span lines
+main() {
 # Treat unset variables as errors
 set -u
 
@@ -237,10 +242,16 @@ done < "$FILES"
 if [ $# -eq 0 ]; then
     # Repo is being tested; print a blank line and run the self-test too
     echo
-    # Determine if the self-test fails
-    if ! sh "$TESTS_DIR/self-test.sh"; then
+    # Run the self-test and keep a copy of its output; its exit code goes to a file, because the pipe hides it
+    { sh "$TESTS_DIR/self-test.sh" 2>&1; echo "$?" > "$WORK_DIR/self-test.code"; } | tee "$WORK_DIR/self-test.log"
+    # Determine if the self-test failed
+    if [ "$(cat "$WORK_DIR/self-test.code")" != "0" ]; then
         # Self-test failed; record it
         echo "FAIL tests/self-test.sh: the suite doesn't catch everything it should; see its output above" >> "$FAILURES"
+    # ElseIf determine if it ended without saying that every case passed
+    elif ! grep -q '^SELF-TEST: all [1-9][0-9]* case(s) passed[.]$' "$WORK_DIR/self-test.log"; then
+        # Self-test ended early; record it
+        echo "FAIL tests/self-test.sh: it exited 0 without saying that all its cases passed, so it ended early" >> "$FAILURES"
     fi
 fi
 
@@ -256,3 +267,8 @@ fi
 # All checks passed; print the summary and exit 0
 echo "SUMMARY: all checks passed for $COUNT preseed(s)."
 exit 0
+}
+
+# Run main, and exit on the same line, so nothing after it is ever read (ShellCheck: main always exits, so the exit is only a safeguard)
+# shellcheck disable=SC2317
+{ main "$@"; exit; }

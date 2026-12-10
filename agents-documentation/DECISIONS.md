@@ -98,3 +98,10 @@ _The rejected "GPL-2.0-only wording" alternative is adopted by D11 (2026-12-08).
 
 - **Decision:** this public library holds lab and published example preseeds only. A production server's preseed is baked into a private installer ISO in the private repo ozo-customize-linux-isos and is never fetched from here. Branch protection on `main` isn't needed for that reason. The R210 II preseed and its ISO build script, started here on 2026-12-09, moved there before they were ever committed.
 - **Why:** PaulBlart's H1 (2026-12-09): with a fetched preseed, whoever can get a commit onto the public, auto-served `main` (or compromise the web server) decides what runs as root on the production server, and the server's details stay public in git history (M1). The lab VMs that still fetch from here are disposable. The human, 2026-12-09; same as ozo-kickstart-library D23.
+
+## D15: Published examples only; the lab preseed moves to OZO-Lab (2026-12-09)
+
+- **Decision (the human):** this library holds published examples only. The lab preseed moved to OZO-Lab (`Builds/Debian`), to be baked into a customized ISO by OZO-Lab-Customize-ISOs; the web server has no part in the lab any more. Supersedes the lab part of D14; D3, D8, D9, D10 and D12 now concern OZO-Lab.
+- **New example (the human):** `ozo-debian-13-guest.cfg`, combining the lab preseed's partitioning (with swap fixed at 4 GB by a numeric `guided_size`) and the AlmaLinux guest's concepts (root locked, a `user` account with the password `password`).
+- **Also accepted (the human, 2026-12-09):** the example guests allow SSH with the published password `password` until the first login, given clear warnings (PaulBlart M2: whoever logs in first takes the guest over). "The intent is they will be a starting point for someone to write their own [more secure] preseed." `SECURITY.md` says the published password alone isn't a vulnerability.
+- **Also:** `pscheck.py` requires password SSH to be declared in `REQUIREMENTS` together with a locked root (PaulBlart L2). `tests/fixtures/static-server.cfg.txt` keeps the lab-style checks tested; it's inert.

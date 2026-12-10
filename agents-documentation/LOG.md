@@ -2,6 +2,13 @@
 
 Newest first. Use 3–6 lines per session.
 
+## 2026-12-09 (Debian guest example, published examples only)
+
+- Agents: the consultant, Linny, Commela, PaulBlart, Contesta.
+- The lab preseed and its tests moved to OZO-Lab (D15). Linny wrote `ozo-debian-13-guest.cfg` and installed it nested on BIOS and UEFI; confirmed the lab's swap bug (`guided_size max`) and added a rule for it.
+- Commela rewrote the README (PaulBlart's merge blocker: it still described key-only SSH). Linny closed L2 and a false green.
+- Contesta: green, OK to merge (234/234). Follow-ups in STATUS step 1.
+
 ## 2026-12-09 (merge to main)
 
 - Agents: the consultant (merge-release).
